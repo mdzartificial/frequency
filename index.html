@@ -2217,7 +2217,7 @@ body:not(.theme-day):not(.hunter-preauth) .panel,body:not(.theme-day):not(.hunte
        las políticas RLS del script SQL. */
     function resolveRoleFromSession(session) {
       if (!session) return "viewer";
-      const valid = ["dev", "gerencia", "noc", "viewer"];
+      const valid = ["dev", "gerencia", "noc", "viewer", "rastreador"];   // v28: rastreador = solo mapa táctico
       if (hunterPerfil && !hunterPerfil.legacy) {
         const r = String(hunterPerfil.rol || "").toLowerCase();
         return valid.includes(r) ? r : "viewer";
@@ -2861,6 +2861,7 @@ body:not(.theme-day):not(.hunter-preauth) .panel,body:not(.theme-day):not(.hunte
 
     function setView(v) {
       if (!excelData.length && v !== "noc" && v !== "rafi") { showToast("Sin datos cargados"); return; }
+      if (hunterRole === "rastreador" && v !== "map") v = "map";
       if (isNocOnlyRole() && !["filter", "noc", "rafi"].includes(v)) { showToast("Acceso solo a Búsqueda, Disponibilidad y RAFI"); v = "filter"; }
       document.querySelectorAll(".rail button[data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === v));
       $("side").classList.toggle("ui-hidden", v !== "filter");
@@ -15633,6 +15634,290 @@ body.theme-day .v27-fi { color:#0f172a; background:rgba(15,23,42,.03); border-co
     if (logged() && !$('view-rafi').classList.contains('ui-hidden')) kbView();
   }, 1000);
   syncRole();
+})();
+</script>
+
+<!-- ======================= v28 · MI UBICACIÓN (GPS DEL CELULAR) + ROL RASTREADOR ======================= -->
+<style id="hunter-v28-css">
+  /* --- Mi ubicación (todos los roles) --- */
+  .v28-gpsbar { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+  .v28-btn { display:inline-flex; align-items:center; gap:6px; padding:5px 11px; border-radius:9px; font-size:12px; font-weight:700; cursor:pointer;
+    background:rgba(16,185,129,.14); border:1px solid rgba(52,211,153,.45); color:#6ee7b7; transition:background .15s, box-shadow .15s; white-space:nowrap; }
+  .v28-btn:hover { background:rgba(16,185,129,.24); }
+  .v28-btn.alt { background:rgba(255,255,255,.05); border-color:rgba(255,255,255,.14); color:#cbd5e1; }
+  .v28-btn.on { background:rgba(16,185,129,.3); box-shadow:0 0 0 2px rgba(52,211,153,.55); color:#ecfdf5; }
+  .v28-btn[disabled] { opacity:.55; cursor:progress; }
+  .v28-btn .v28-spin { width:11px; height:11px; border-radius:50%; border:2px solid currentColor; border-right-color:transparent; animation:v28spin .8s linear infinite; display:none; }
+  .v28-btn.busy .v28-spin { display:inline-block; } .v28-btn.busy i { display:none; }
+  @keyframes v28spin { to { transform:rotate(360deg); } }
+  #v28-me-label { display:none; align-items:center; gap:6px; font-size:11px; color:#a7f3d0; }
+  #v28-me-label.show { display:inline-flex; }
+  #v28-me-label button { font-size:11px; font-weight:700; padding:2px 8px; border-radius:7px; cursor:pointer; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.14); color:#e2e8f0; }
+  #v28-me-label button:hover { background:rgba(255,255,255,.12); }
+  .v28-me { position:relative; width:22px; height:22px; }
+  .v28-me i { position:absolute; inset:4px; border-radius:50%; background:#10b981; border:2.5px solid #fff; box-shadow:0 0 0 1px rgba(0,0,0,.35), 0 2px 8px rgba(0,0,0,.5); }
+  .v28-me b { position:absolute; inset:-9px; border-radius:50%; background:rgba(16,185,129,.35); animation:v28pulse 1.8s ease-out infinite; }
+  .v28-me span { position:absolute; left:50%; top:-20px; transform:translateX(-50%); font:700 10px/1 system-ui, sans-serif; color:#052e1f; background:#a7f3d0; padding:2px 5px; border-radius:5px; white-space:nowrap; }
+  @keyframes v28pulse { from { transform:scale(.4); opacity:.9; } to { transform:scale(1.6); opacity:0; } }
+  .v28-acc { stroke:#10b981; fill:#10b981; }
+  #v28-me-box { display:none; }
+  #v28-me-box.show { display:block; padding:9px 10px; border-radius:12px; background:rgba(16,185,129,.1); border:1px solid rgba(52,211,153,.35); font-size:11px; color:#d1fae5; }
+  #v28-me-box a { color:#6ee7b7; font-weight:700; text-decoration:underline; }
+  .v28-route { display:inline-block; margin-top:4px; font-size:11px; font-weight:700; color:#7dd3fc !important; text-decoration:underline; }
+
+  /* --- Rol RASTREADOR: solo el mapa táctico --- */
+  body[data-rol="rastreador"] .rail button[data-v]:not([data-v="map"]),
+  body[data-rol="rastreador"] .rail .mt-auto,
+  body[data-rol="rastreador"] #side,
+  body[data-rol="rastreador"] #view-filter,
+  body[data-rol="rastreador"] #view-map details,
+  body[data-rol="rastreador"] #rafi-fab,
+  body[data-rol="rastreador"] #rafi-brief,
+  body[data-rol="rastreador"] #rafi-badge,
+  body[data-rol="rastreador"] .v12-mapedit,
+  body[data-rol="rastreador"] #btn-export-excel-dev { display:none !important; }
+  body[data-rol="rastreador"] #role-badge { background:rgba(16,185,129,.15); border-color:rgba(52,211,153,.45); color:#6ee7b7; }
+  .v28-pop { min-width:200px; font-size:12px; }
+  .v28-pop b { font-size:13px; }
+  .v28-pop .k { color:#94a3b8; padding-right:8px; } .v28-pop td { padding:2px 0; }
+  body.v28-me-on #gps-active-coord-label:not(.v28-keep) { display:none; }
+  @media (max-width: 760px) {
+    body[data-rol="rastreador"] .rail { display:none !important; }
+    body[data-rol="rastreador"] #view-map .v28-gpsbar input { width:calc(50% - 4px) !important; }
+    body[data-rol="rastreador"] #map-canvas { min-height:60vh !important; }
+  }
+</style>
+<script id="hunter-v28-js">
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const esc = v => v == null ? '' : String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+  const toast = m => { try { showToast(m); } catch (e) {} };
+  const isRast = () => { try { return hunterRole === 'rastreador'; } catch (e) { return false; } };
+  const getMap = () => { try { return map || null; } catch (e) { return null; } };
+  const ruta = (lat, lon) => `https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lon.toFixed(6)}`;
+  const fmtKm = km => km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(2)} km`;
+
+  /* ============ 1. ROL RASTREADOR (rol válido, etiqueta, solo mapa) ============ */
+  const _resolve = window.resolveRoleFromSession;
+  window.resolveRoleFromSession = function (session) {
+    try { if (session && hunterPerfil && !hunterPerfil.legacy && String(hunterPerfil.rol || '').toLowerCase() === 'rastreador') return 'rastreador'; } catch (e) {}
+    return _resolve.apply(this, arguments);
+  };
+  const _applyUI = window.applySessionRoleUI;
+  window.applySessionRoleUI = function (session) {
+    const r = _applyUI.apply(this, arguments);
+    if (isRast()) {
+      const email = session?.user?.email || '';
+      if ($('role-badge-text')) $('role-badge-text').textContent = 'RASTREADOR';
+      if ($('user-email-subtitle')) $('user-email-subtitle').textContent = `${email} · RASTREADOR`;
+      document.body.dataset.rol = 'rastreador';
+    }
+    return r;
+  };
+  const _setView = window.setView;
+  window.setView = function (v) {
+    if (isRast() && v !== 'map') v = 'map';
+    return _setView.call(this, v);
+  };
+
+  // El rastreador NO lee el inventario: solo la función segura mdz_antenas_rastreador (nombre, códigos y coordenadas)
+  const _sync = window.syncFromSupabaseNow;
+  window.syncFromSupabaseNow = async function () {
+    if (!isRast()) return _sync.apply(this, arguments);
+    if (!hunterSbClient) { setConnectionStatus(false); return; }
+    const { data: { session } } = await hunterSbClient.auth.getSession();
+    const { data: aal } = await hunterSbClient.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (!session || !aal || aal.currentLevel !== 'aal2' || mdzMfaAgeDays(session) > MDZ_MFA_DAYS) {
+      if (session) await hunterSbClient.auth.signOut();
+      setConnectionStatus(false); openHunterAuthModal(); return;
+    }
+    applySessionRoleUI(session);
+    document.body.classList.remove('hunter-preauth');
+    const { data, error } = await hunterSbClient.rpc('mdz_antenas_rastreador');
+    if (error) {
+      setConnectionStatus(false);
+      toast(/function|does not exist|schema cache/i.test(error.message || '') ? 'Falta ejecutar el SQL v28 en Supabase' : `Error Supabase: ${error.message}`);
+      return;
+    }
+    setConnectionStatus(true);
+    excelData = (data || []).map(r => ({
+      _dbId: r.id, 'ID': r.codigos || '', 'PUNTOS': r.punto || '', 'TECNOLOGIA': r.codigos || 'ANTENA', 'TIPO': 'FIJO',
+      'LATITUD': String(r.lat), 'LONGITUD': String(r.lon)
+    }));
+    maintSchedule = null;
+    if ($('map-tech-filter')) $('map-tech-filter').dataset.hash = '';
+    try { updateGlobalStats(); } catch (e) {}
+    setView('map');
+  };
+
+  // Mapa del rastreador: siempre antenas fijas únicas, un solo color, sin filtros de tecnología
+  const _render = window.renderMap;
+  window.renderMap = function () {
+    if (isRast()) {
+      const set = (id, v) => { const el = $(id); if (el && [...el.options].some(o => o.value === v)) el.value = v; };
+      set('map-unique-filter', 'unique'); set('map-type-filter', 'fijos'); set('map-mode', 'all'); set('map-color', 'tipo'); set('map-sector-filter', 'all');
+      const tf = $('map-tech-filter'); if (tf) tf.value = 'all';
+    }
+    const r = _render.apply(this, arguments);
+    if (isRast()) {
+      const n = (window.__mapPts || []).length;
+      if ($('map-legend')) $('map-legend').innerHTML = `<span class="chip px-2 py-0.5"><span class="inline-block w-2 h-2 rounded-full mr-1" style="background:#38bdf8"></span>Antenas · ${n}</span><span class="chip px-2 py-0.5"><span class="inline-block w-2 h-2 rounded-full mr-1" style="background:#10b981"></span>Tú (GPS del celular)</span>`;
+      if ($('map-info')) $('map-info').textContent = `${n} antenas`;
+    }
+    redrawMe();
+    return r;
+  };
+  const _popup = window.popupHtml;
+  window.popupHtml = function (i) {
+    if (!isRast()) return _popup.apply(this, arguments);
+    const cod = i.tec && i.tec !== 'ANTENA' ? i.tec : '—';
+    return `<div class="v28-pop"><b>${esc(i.punto)}</b><table style="margin-top:6px;border-collapse:collapse">
+      <tr><td class="k">Código</td><td><b style="font-size:12px;color:#38bdf8">${esc(cod)}</b></td></tr>
+      <tr><td class="k">Zona</td><td>${esc(i.sector)}</td></tr>
+      <tr><td class="k">Coordenadas</td><td style="font-family:monospace">${i.lat.toFixed(5)}, ${i.lon.toFixed(5)}</td></tr></table>
+      <a class="v28-route" href="${ruta(i.lat, i.lon)}" target="_blank" rel="noopener">Cómo llegar (Google Maps)</a></div>`;
+  };
+
+  /* ============ 2. MI UBICACIÓN (GPS DEL CELULAR) · todos los roles ============ */
+  let me = null, meMk = null, meAcc = null, watchId = null, lastPanel = null, silentFit = false;
+
+  function buildBar() {
+    const lat = $('gps-manual-lat'); if (!lat || $('v28-btn-me')) return;
+    const row = lat.parentElement; row.classList.add('v28-gpsbar');
+    const wrap = document.createElement('span'); wrap.className = 'v28-gpsbar';
+    wrap.innerHTML = `<button id="v28-btn-me" type="button" class="v28-btn" title="Usar el GPS de este celular o computadora"><span class="v28-spin"></span><i class="fa-solid fa-location-crosshairs"></i>Mi ubicación</button>
+      <button id="v28-btn-follow" type="button" class="v28-btn alt" title="Actualizar tu posición mientras te mueves"><i class="fa-solid fa-route"></i>Seguirme</button>`;
+    row.insertBefore(wrap, row.firstChild);
+    const lbl = document.createElement('span'); lbl.id = 'v28-me-label';
+    lbl.innerHTML = `<span id="v28-me-txt"></span><button type="button" id="v28-me-fix" title="Colocar el punto GPS donde estás ahora">Marcar punto aquí</button><button type="button" id="v28-me-off" title="Quitar mi ubicación">✕</button>`;
+    row.appendChild(lbl);
+    lat.placeholder = 'Lat (o pega "lat, lon")'; if ($('gps-manual-lon')) $('gps-manual-lon').placeholder = 'Longitud';
+    $('v28-btn-me').addEventListener('click', () => locateOnce(true));
+    $('v28-btn-follow').addEventListener('click', toggleFollow);
+    $('v28-me-off').addEventListener('click', stopMe);
+    $('v28-me-fix').addEventListener('click', () => { if (me) placeGpsReference(me.lat, me.lon, false); });
+    // Pegar "-12.04, -77.03" (copiado de Google Maps / WhatsApp) en una sola casilla
+    const split = () => {
+      const m = String(lat.value).trim().match(/^(-?\d{1,3}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)$/);
+      if (m) { lat.value = m[1]; $('gps-manual-lon').value = m[2]; setGpsFromInputs(); }
+    };
+    lat.addEventListener('paste', () => setTimeout(split, 0));
+    lat.addEventListener('change', split);
+    [lat, $('gps-manual-lon')].forEach(el => el && el.addEventListener('keydown', e => { if (e.key === 'Enter') { split(); if ($('gps-manual-lon').value) setGpsFromInputs(); } }));
+    // caja "Tú" dentro del panel de antenas cercanas
+    const panel = $('nearest-antennas-panel'), list = $('nearest-antennas-list');
+    if (panel && list) { const box = document.createElement('div'); box.id = 'v28-me-box'; panel.insertBefore(box, list); }
+  }
+
+  function geoError(err) {
+    setBusy(false);
+    const c = err && err.code;
+    const m = !window.isSecureContext ? 'El GPS solo funciona con https (GitHub Pages ya lo usa).'
+      : c === 1 ? 'Permiso de ubicación denegado. Actívalo en el candado de la barra del navegador → Ubicación → Permitir.'
+      : c === 2 ? 'No se pudo obtener la señal GPS. Activa la ubicación del celular y sal a un lugar abierto.'
+      : c === 3 ? 'El GPS tardó demasiado. Intenta otra vez.' : 'No se pudo leer el GPS.';
+    toast(m);
+    if (c === 1 && watchId !== null) stopFollow();
+  }
+  function setBusy(b) { const x = $('v28-btn-me'); if (x) { x.classList.toggle('busy', b); x.disabled = b; } }
+
+  function locateOnce(center) {
+    if (!navigator.geolocation) { toast('Este navegador no tiene GPS disponible'); return; }
+    if (!window.isSecureContext) { geoError(null); return; }
+    setBusy(true);
+    navigator.geolocation.getCurrentPosition(p => { setBusy(false); setMe(p, center); }, geoError, { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 });
+  }
+  function toggleFollow() { watchId === null ? startFollow() : stopFollow(); }
+  function startFollow() {
+    if (!navigator.geolocation) { toast('Este navegador no tiene GPS disponible'); return; }
+    if (!window.isSecureContext) { geoError(null); return; }
+    let first = true;
+    watchId = navigator.geolocation.watchPosition(p => { setMe(p, first); first = false; }, geoError, { enableHighAccuracy: true, timeout: 30000, maximumAge: 3000 });
+    $('v28-btn-follow').classList.add('on');
+    $('v28-btn-follow').innerHTML = '<i class="fa-solid fa-route"></i>Siguiendo…';
+    toast('Siguiendo tu posición (mantén la pantalla encendida)');
+  }
+  function stopFollow() {
+    if (watchId !== null) { try { navigator.geolocation.clearWatch(watchId); } catch (e) {} }
+    watchId = null;
+    const b = $('v28-btn-follow'); if (b) { b.classList.remove('on'); b.innerHTML = '<i class="fa-solid fa-route"></i>Seguirme'; }
+  }
+  function stopMe() {
+    stopFollow(); me = null; lastPanel = null;
+    const m = getMap();
+    if (m) { if (meMk) m.removeLayer(meMk); if (meAcc) m.removeLayer(meAcc); }
+    meMk = meAcc = null;
+    $('v28-me-label')?.classList.remove('show'); document.body.classList.remove('v28-me-on');
+    updateNearestAntennasPanel();
+  }
+
+  function setMe(p, center) {
+    const c = p.coords;
+    me = { lat: c.latitude, lon: c.longitude, acc: Math.round(c.accuracy || 0), t: p.timestamp || Date.now() };
+    if (document.getElementById('view-map')?.classList.contains('ui-hidden')) { try { setView('map'); } catch (e) {} }
+    redrawMe();
+    const m = getMap();
+    $('v28-me-txt').textContent = `Tú: ${me.lat.toFixed(6)}, ${me.lon.toFixed(6)} (±${me.acc} m)`;
+    $('v28-me-label').classList.add('show'); document.body.classList.toggle('v28-me-on', gpsRefLat === null);
+    // el panel y los rayos se recalculan si te moviste más de 40 m (o al ubicar)
+    const moved = !lastPanel || haversineKm(lastPanel[0], lastPanel[1], me.lat, me.lon) > 0.04;
+    if (center || moved) {
+      lastPanel = [me.lat, me.lon];
+      silentFit = !center;
+      try { updateNearestAntennasPanel(); } finally { silentFit = false; }
+    } else updateMeBox();
+    if (center && m && gpsRefLat === null && !(window.__mapPts || []).length) m.setView([me.lat, me.lon], 15);
+    if (center && me.acc > 150) toast(`Precisión baja (±${me.acc} m). Activa "Ubicación precisa" en el celular.`);
+  }
+  function redrawMe() {
+    const m = getMap(); if (!m || !me || !window.L) return;
+    const ll = [me.lat, me.lon];
+    if (!meAcc) meAcc = L.circle(ll, { radius: me.acc || 10, className: 'v28-acc', weight: 1, opacity: .6, fillOpacity: .12, interactive: false });
+    else { meAcc.setLatLng(ll); meAcc.setRadius(me.acc || 10); }
+    if (!meMk) meMk = L.marker(ll, { zIndexOffset: 2000, keyboard: false, icon: L.divIcon({ className: '', iconSize: [22, 22], iconAnchor: [11, 11], html: '<div class="v28-me"><b></b><i></i><span>Tú</span></div>' }) });
+    else meMk.setLatLng(ll);
+    if (!m.hasLayer(meAcc)) meAcc.addTo(m);
+    if (!m.hasLayer(meMk)) meMk.addTo(m);
+  }
+
+  // Antenas cercanas: si no hay punto GPS colocado, se calculan desde TU posición
+  const _upd = window.updateNearestAntennasPanel;
+  window.updateNearestAntennasPanel = function () {
+    const m = getMap(), keepFit = m && m.fitBounds;
+    if (silentFit && m) m.fitBounds = function () { return m; };
+    try {
+      if (gpsRefLat === null && me) {
+        gpsRefLat = me.lat; gpsRefLon = me.lon;
+        try { _upd.apply(this, arguments); } finally { gpsRefLat = null; gpsRefLon = null; }
+      } else _upd.apply(this, arguments);
+    } finally { if (silentFit && m) m.fitBounds = keepFit; }
+    updateMeBox();
+    if (me) document.body.classList.toggle('v28-me-on', gpsRefLat === null);
+  };
+  // Ojo: renderMap llama a placeGpsReference, que vuelve a dibujar todo; mi marcador se mantiene en redrawMe()
+  const _clear = window.clearGpsReference;
+  window.clearGpsReference = function () { const r = _clear.apply(this, arguments); if (me) updateNearestAntennasPanel(); return r; };
+
+  function updateMeBox() {
+    const box = $('v28-me-box'); if (!box) return;
+    if (!me) { box.classList.remove('show'); box.innerHTML = ''; return; }
+    const head = gpsRefLat === null
+      ? `<b>Antenas más cercanas a ti</b><br><span style="color:#94a3b8">Coloca un punto GPS para medir desde otro lugar.</span>`
+      : (() => { const d = haversineKm(me.lat, me.lon, gpsRefLat, gpsRefLon); return `<b>Tú → punto GPS: ${fmtKm(d)}</b><br><a href="${ruta(gpsRefLat, gpsRefLon)}" target="_blank" rel="noopener">Cómo llegar al punto</a> <span style="color:#94a3b8">· las antenas se miden desde el punto</span>`; })();
+    box.innerHTML = head; box.classList.add('show');
+  }
+
+  // Volver a la app con el seguimiento activo: Leaflet pierde el tamaño al estar oculto
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && me) { const m = getMap(); if (m) setTimeout(() => m.invalidateSize(), 80); } });
+  // Al cerrar sesión se apaga el GPS
+  const _signOut = window.signOutHunterSupabase;
+  if (typeof _signOut === 'function') window.signOutHunterSupabase = async function () { try { stopMe(); } catch (e) {} delete document.body.dataset.rol; return _signOut.apply(this, arguments); };
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', buildBar); else buildBar();
+  // Si la sesión ya se abrió antes de cargar este bloque, se vuelve a aplicar el rol y se recargan las antenas
+  if (isRast()) { try { applySessionRoleUI(hunterSession); window.syncFromSupabaseNow(); } catch (e) {} }
+  window.__mdzV28 = { locateOnce, startFollow, stopFollow, stopMe, get me() { return me; } };
 })();
 </script>
 
