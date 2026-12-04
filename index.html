@@ -16267,9 +16267,9 @@ body.theme-day .v27-fi { color:#0f172a; background:rgba(15,23,42,.03); border-co
     // <drawing> va después de pageMargins/pageSetup/headerFooter y antes de un extLst final (orden del esquema)
     const tag = '<drawing r:id="rIdHcDrw"/>';
     let pos = -1;
-    for (const re of [/<\/headerFooter>|<headerFooter\/>/g, /<pageSetup[^>]*\/>/g, /<pageMargins[^>]*\/>/g, /<printOptions[^>]*\/>/g]) {
-      let mm, last = null; while ((mm = re.exec(sx))) last = mm;
-      if (last) { pos = last.index + last[0].length; break; }
+    // (v29.1) se coloca después del ÚLTIMO de estos bloques: el salto de página (rowBreaks) va antes que el dibujo
+    for (const re of [/<\/ignoredErrors>/g, /<\/colBreaks>|<colBreaks[^>]*\/>/g, /<\/rowBreaks>|<rowBreaks[^>]*\/>/g, /<\/headerFooter>|<headerFooter\/>/g, /<pageSetup[^>]*\/>/g, /<pageMargins[^>]*\/>/g, /<printOptions[^>]*\/>/g]) {
+      let mm; while ((mm = re.exec(sx))) pos = Math.max(pos, mm.index + mm[0].length);
     }
     if (pos < 0) pos = sx.lastIndexOf('</worksheet>');
     sx = sx.slice(0, pos) + tag + sx.slice(pos);
@@ -16280,6 +16280,15 @@ body.theme-day .v27-fi { color:#0f172a; background:rgba(15,23,42,.03); border-co
       + `<Override PartName="/xl/drawings/drawing${k}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`;
     ct = ct.replace('</Types>', ov + '</Types>');
     zip.file('[Content_Types].xml', ct);
+    // (v29.1) Orden de las etiquetas de fuente según el esquema de Excel (ExcelJS a veces pone <color> antes de <sz>)
+    const FO = ['b', 'i', 'strike', 'condense', 'extend', 'outline', 'shadow', 'u', 'vertAlign', 'sz', 'color', 'name', 'family', 'charset', 'scheme'];
+    let st = await zip.file('xl/styles.xml').async('string');
+    st = st.replace(/<font>([\s\S]*?)<\/font>/g, (all, inner) => {
+      const parts = inner.match(/<(\w+)(?:\s[^>]*)?\/>|<(\w+)(?:\s[^>]*)?>[\s\S]*?<\/\2>/g) || [];
+      const key = x => { const i = FO.indexOf(x.match(/^<(\w+)/)[1]); return i < 0 ? 99 : i; };
+      return '<font>' + parts.map((x, i) => [x, i]).sort((a, b) => (key(a[0]) - key(b[0])) || (a[1] - b[1])).map(a => a[0]).join('') + '</font>';
+    });
+    zip.file('xl/styles.xml', st);
     return zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', compression: 'DEFLATE' });
   }
 
