@@ -15921,5 +15921,397 @@ body.theme-day .v27-fi { color:#0f172a; background:rgba(15,23,42,.03); border-co
 })();
 </script>
 
+<script id="hunter-v29-js">
+/* =====================================================================================
+   HUNTER CORE v29 · Excel ejecutivo de disponibilidad (formato gerencial)
+   - Mismo diseño que el modelo "Tablero ejecutivo": 2 hojas (Dashboard Ejecutivo + Base de Datos),
+     encabezado oscuro, parámetros, 6 KPIs, tabla por tecnología con fórmulas vivas, semáforo,
+     3 gráficos nativos de Excel y panel de atención prioritaria.
+   - Las librerías (ExcelJS + JSZip) se descargan SOLO al pulsar el botón (no hacen más lenta la página).
+   - Si no hay conexión para descargarlas, se exporta la versión simple de antes.
+   ===================================================================================== */
+(function () {
+  'use strict';
+  if (typeof nocState === 'undefined') return;
+
+  const LIBS = {
+    ExcelJS: ['https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js'],
+    JSZip: ['https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js']
+  };
+  const loadScript = src => new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = src; s.async = true;
+    s.onload = res; s.onerror = () => { s.remove(); rej(new Error(src)); };
+    document.head.appendChild(s);
+  });
+  async function ensureLib(name) {
+    if (window[name]) return window[name];
+    for (const u of LIBS[name]) { try { await loadScript(u); if (window[name]) return window[name]; } catch (e) {} }
+    throw new Error('No se pudo cargar ' + name);
+  }
+
+  /* ---------- 1) Al leer DETEKTOR / REPOTENCIADOS se guardan también Radio RX, Comando RX, % Disp. y Observación ---------- */
+  const normKey = k => String(k || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().trim();
+  const _parseDr = window.nocParseDr;
+  if (typeof _parseDr === 'function') {
+    window.nocParseDr = function (wb, grupo) {
+      const base = _parseDr(wb, grupo);
+      try {
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: null });
+        rows.forEach((raw, i) => {
+          const r = base[i]; if (!r) return;
+          const keys = Object.keys(raw);
+          const pick = (re, not) => { const k = keys.find(k => re.test(normKey(k)) && !(not && not.test(normKey(k)))); return k ? raw[k] : null; };
+          const rx = pick(/RADIO/), cmd = pick(/COMANDO|CMD/), dsp = pick(/DISP|%/, /CONECTIV/), obs = pick(/OBSERV/);
+          if (rx !== null && rx !== '') { const d = nocParseDate(rx); r.RADIO_RX = d ? d.toISOString() : String(rx).trim(); }
+          if (cmd !== null && cmd !== '') r.COMANDO_RX = String(cmd).trim();
+          if (dsp !== null && dsp !== '') { const n = parseFloat(String(dsp).replace('%', '').replace(',', '.')); r.DISP_SIS = isFinite(n) ? n : String(dsp).trim(); }
+          if (obs !== null && String(obs).trim() && !r.OBS_ORIG) r.OBS_ORIG = String(obs).trim();
+        });
+      } catch (e) {}
+      return base;
+    };
+  }
+
+  /* ---------- 2) Paleta y utilidades ---------- */
+  const C = {
+    navy: 'FF0F172A', slate8: 'FF1E293B', slate7: 'FF334155', slate5: 'FF64748B', slate3: 'FFCBD5E1', slate2: 'FFE2E8F0', slate1: 'FFF1F5F9', slate0: 'FFF8FAFC',
+    white: 'FFFFFFFF', blue: 'FF1D4ED8', blueBg: 'FFEFF6FF', bar: 'FF2563EB',
+    g: 'FF15803D', gBg: 'FFDCFCE7', y: 'FFA16207', yBg: 'FFFEF9C3', r: 'FFB91C1C', rBg: 'FFFEE2E2', grayTx: 'FF475569'
+  };
+  const fill = argb => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
+  const font = (argb, sz = 10, bold = false, extra = {}) => ({ name: 'Calibri', size: sz, bold, color: { argb }, ...extra });
+  const thin = argb => ({ style: 'thin', color: { argb } });
+  const boxBorder = argb => ({ top: thin(argb), left: thin(argb), bottom: thin(argb), right: thin(argb) });
+  const center = { horizontal: 'center', vertical: 'middle', wrapText: true };
+  const left = { horizontal: 'left', vertical: 'middle', indent: 1 };
+  const p2 = n => String(n).padStart(2, '0');
+  // ExcelJS guarda las fechas en UTC: se pasa la hora local tal cual (Perú) para que Excel muestre la misma hora del tablero
+  const xd = d => (d instanceof Date && !isNaN(d)) ? new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds())) : null;
+  const asDate = v => { if (v instanceof Date) return isNaN(v) ? null : v; if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v)) { const d = new Date(v); return isNaN(d) ? null : d; } return null; };
+  const r1 = n => Math.round(n * 10) / 10;
+  const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+  function diagnostico(r) {
+    const h = r.HORAS, obs = String(r.OBS_ORIG || '').trim();
+    if (r.ESTADO === 'DESINSTALADO') return 'Excluido: ' + obs;
+    if (r.ESTADO === 'VERDE') return obs ? `Operativo (${obs})` : 'Operativo en línea';
+    if (r.ESTADO === 'AMARILLO') return (h !== null && h !== undefined) ? `Alerta reciente (${r1(h)}h sin reportar)` : `Alerta: ${obs}`;
+    return `Crítico: ${r1((h || 0) / 24)} días sin reportar`;
+  }
+  const accion = r => r.ESTADO === 'ROJO'
+    ? `Revisar enlace / energía (${r1((r.HORAS || 0) / 24)} días fuera)`
+    : (r.HORAS !== null && r.HORAS !== undefined ? `Monitorear reconexión (${r1(r.HORAS)}h sin reporte)` : `Monitorear (${r.OBS_ORIG || 'inactivo'})`);
+
+  /* ---------- 3) Construcción del libro ---------- */
+  async function buildWorkbook() {
+    const ExcelJS = await ensureLib('ExcelJS');
+    const JSZip = await ensureLib('JSZip');
+    const S = nocState, G = S.resumenGrupos, T = S.resumenTotal, rows = S.dfEval;
+    const corte = S.fechaCorte instanceof Date && !isNaN(S.fechaCorte) ? S.fechaCorte : new Date();
+    const meta = (parseFloat($('nocParamSla').value) || 95) / 100;
+    const uV = parseFloat($('nocParamVerde').value) || 24, uA = parseFloat($('nocParamAmarillo').value) || 48;
+    const N = rows.length, LAST = N + 1, DB = `'Base de Datos'`;
+    const rng = col => `${DB}!$${col}$2:$${col}$${LAST}`;
+    const corteTxt = `${p2(corte.getDate())}/${p2(corte.getMonth() + 1)}/${corte.getFullYear()}`;
+    const corteCorto = `${p2(corte.getDate())}-${p2(corte.getMonth() + 1)}-${String(corte.getFullYear()).slice(-2)}`;
+
+    const wb = new ExcelJS.Workbook();
+    wb.creator = 'HUNTER CORE'; wb.lastModifiedBy = 'HUNTER CORE'; wb.created = new Date(); wb.modified = new Date();
+    wb.calcProperties = { fullCalcOnLoad: true };
+
+    /* ===== Hoja 1: Dashboard Ejecutivo ===== */
+    const ws = wb.addWorksheet('Dashboard Ejecutivo', {
+      views: [{ showGridLines: false, zoomScale: 90 }],
+      properties: { tabColor: { argb: C.navy } },
+      pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true,
+        margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 } },
+      headerFooter: { oddFooter: '&L&8HUNTER CORE · Tablero ejecutivo de disponibilidad&R&8Página &P de &N' }
+    });
+    [3, 24, 16, 13, 12, 12, 14, 13, 15, 12, 12, 15, 21, 3].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+    const cell = (a, v, o = {}) => { const c = ws.getCell(a); if (v !== undefined) c.value = v; Object.assign(c, o); return c; };
+    const mergeStyle = (range, v, o) => { ws.mergeCells(range); const c = cell(range.split(':')[0], v, o);
+      const [a, b] = range.split(':'); const ca = ws.getCell(a), cb = ws.getCell(b);
+      for (let rr = ca.row; rr <= cb.row; rr++) for (let cc = ca.col; cc <= cb.col; cc++) { const x = ws.getRow(rr).getCell(cc); if (o.fill) x.fill = o.fill; if (o.border) x.border = o.border; }
+      return c; };
+
+    // Encabezado
+    ws.getRow(1).height = 8;
+    ws.getRow(2).height = 34; ws.getRow(3).height = 22; ws.getRow(4).height = 8;
+    mergeStyle('B2:M2', `TABLERO EJECUTIVO DE DISPONIBILIDAD DE RED — RADIOFRECUENCIA · ${corteCorto}`, { font: font(C.white, 16, true), fill: fill(C.navy), alignment: left });
+    mergeStyle('B3:M3', `Consolidado Operativo: DETEKTOR • REPOTENCIADOS • LOJACK   |   Corte de Datos: ${corteTxt}   |   Generado por HUNTER CORE`, { font: font(C.slate3, 10), fill: fill(C.slate8), alignment: left });
+
+    // Parámetros
+    ws.getRow(5).height = 22;
+    const lbl = (a, t) => cell(a, t, { font: font(C.slate5, 9, true), fill: fill(C.slate0), alignment: { horizontal: 'right', vertical: 'middle' }, border: boxBorder(C.slate2) });
+    const par = (a, v, fmt, blue) => cell(a, v, { font: font(blue ? C.blue : C.navy, 10, true), fill: fill(blue ? C.blueBg : C.white), alignment: center, numFmt: fmt || 'General', border: boxBorder(C.slate3) });
+    lbl('B5', 'FECHA DE CORTE:'); par('C5', xd(corte), 'dd/mm/yyyy hh:mm', true);
+    lbl('D5', ''); lbl('E5', 'META SLA (%):'); par('F5', meta, '0.0%', true);
+    lbl('G5', ''); lbl('H5', 'UMBRAL VERDE (<h):'); par('I5', uV);
+    lbl('J5', ''); lbl('K5', 'UMBRAL AMARILLO (<=h):'); par('L5', uA);
+    ws.getRow(6).height = 8;
+
+    // KPIs
+    ws.getRow(7).height = 20; ws.getRow(8).height = 34; ws.getRow(9).height = 18;
+    const kpis = [
+      ['B', 'C', 'DISPONIBILIDAD GLOBAL', C.navy, { formula: 'J16', result: T.dispEstricta }, '0.00%', C.blue, C.white, `Meta SLA: ${(meta * 100).toFixed(1)}%`],
+      ['D', 'E', 'DISP. PONDERADA', C.slate7, { formula: 'K16', result: T.dispPonderada }, '0.00%', C.navy, C.white, 'Incluye alertas al 50%'],
+      ['F', 'G', 'PLANTA OPERATIVA', C.slate7, { formula: 'E16', result: T.activa }, '#,##0', C.navy, C.white, 'Excluye desinstalados'],
+      ['H', 'I', 'ANTENAS ACTIVAS (VERDE)', C.g, { formula: 'F16', result: T.verde }, '#,##0', C.g, C.gBg, `Operando en línea (<${uV}h)`],
+      ['J', 'K', 'ALERTAS RECIENTES (AMARILLO)', C.y, { formula: 'G16', result: T.amarillo }, '#,##0', C.y, C.yBg, `Inactivo / Retraso ${uV}-${uA}h`],
+      ['L', 'M', 'CAÍDAS CRÍTICAS (ROJO)', C.r, { formula: 'H16', result: T.rojo }, '#,##0', C.r, C.rBg, `Sin reporte > ${uA} horas`]
+    ];
+    kpis.forEach(([a, b, t, hd, f, fmt, vc, bg, note]) => {
+      const bc = C.slate3;
+      mergeStyle(`${a}7:${b}7`, t, { font: font(C.white, 8, true), fill: fill(hd), alignment: center, border: { top: thin(hd), left: thin(hd), right: thin(hd) } });
+      mergeStyle(`${a}8:${b}8`, f, { font: font(vc, 20, true), fill: fill(bg), alignment: center, numFmt: fmt, border: { left: thin(bc), right: thin(bc) } });
+      mergeStyle(`${a}9:${b}9`, note, { font: font(C.slate5, 8, false, { italic: true }), fill: fill(bg), alignment: center, border: { left: thin(bc), right: thin(bc), bottom: thin(bc) } });
+    });
+    ws.getRow(10).height = 10;
+
+    const section = (row, text) => {
+      ws.getRow(row).height = 22;
+      mergeStyle(`B${row}:M${row}`, text, { font: font(C.navy, 11, true), fill: fill(C.slate0), alignment: left,
+        border: { left: { style: 'thick', color: { argb: C.blue } }, bottom: thin(C.slate3) } });
+    };
+
+    // 1. Tabla por tecnología
+    section(11, '1. DESEMPEÑO Y DISPONIBILIDAD POR TECNOLOGÍA');
+    ws.getRow(12).height = 30;
+    ['Tecnología / Grupo', 'Total Puntos', 'Bajas / Desinst.', 'Planta Activa', 'Verde (OK)', 'Amarillo (Alerta)', 'Rojo (Caído)', '% Salud Red', '% Disp. Estricta', '% Disp. Ponderada', 'Brecha vs SLA', 'Estado SLA']
+      .forEach((h, i) => cell(ws.getRow(12).getCell(i + 2).address, h, { font: font(C.white, 10, true), fill: fill(C.slate8), alignment: center, border: boxBorder(C.slate7) }));
+    G.forEach((g, i) => {
+      const r = 13 + i, row = ws.getRow(r); row.height = 22;
+      const st = { font: font(C.navy, 10), fill: fill(C.white), alignment: center, border: boxBorder(C.slate2) };
+      const set = (col, v, o = {}) => cell(`${col}${r}`, v, { ...st, ...o });
+      set('B', g.grupo, { font: font(C.navy, 10, true), alignment: left });
+      set('C', { formula: `COUNTIF(${rng('A')},B${r})`, result: g.total }, { numFmt: '#,##0' });
+      set('D', { formula: `COUNTIFS(${rng('A')},B${r},${rng('J')},"DESINSTALADO")`, result: g.bajas }, { numFmt: '#,##0' });
+      set('E', { formula: `C${r}-D${r}`, result: g.activa }, { numFmt: '#,##0', font: font(C.navy, 10, true) });
+      set('F', { formula: `COUNTIFS(${rng('A')},B${r},${rng('J')},"VERDE")`, result: g.verde }, { numFmt: '#,##0', font: font(C.g, 10, true), fill: fill(C.gBg) });
+      set('G', { formula: `COUNTIFS(${rng('A')},B${r},${rng('J')},"AMARILLO")`, result: g.amarillo }, { numFmt: '#,##0', font: font(C.y, 10, true), fill: fill(C.yBg) });
+      set('H', { formula: `COUNTIFS(${rng('A')},B${r},${rng('J')},"ROJO")`, result: g.rojo }, { numFmt: '#,##0', font: font(C.r, 10, true), fill: fill(C.rBg) });
+      set('I', { formula: `IF(E${r}>0,F${r}/E${r},0)`, result: g.saludRed }, { numFmt: '0.00%', font: font(C.navy, 10, true) });
+      set('J', { formula: `IF(E${r}>0,F${r}/E${r},0)`, result: g.dispEstricta }, { numFmt: '0.00%', font: font(C.navy, 10, true) });
+      set('K', { formula: `IF(E${r}>0,(F${r}+0.5*G${r})/E${r},0)`, result: g.dispPonderada }, { numFmt: '0.00%', font: font(C.navy, 10, true) });
+      set('L', { formula: `J${r}-$F$5`, result: g.dispEstricta - meta }, { numFmt: '+0.00%;-0.00%;0.00%', font: font(C.navy, 10, true) });
+      set('M', { formula: `IF(J${r}>=$F$5,"CUMPLE SLA","BAJO META")`, result: g.dispEstricta >= meta ? 'CUMPLE SLA' : 'BAJO META' }, { font: font(C.navy, 9, true) });
+    });
+    {
+      const r = 13 + G.length, row = ws.getRow(r); row.height = 24;
+      const st = { font: font(C.navy, 10, true), fill: fill(C.slate2), alignment: center, border: { top: { style: 'medium', color: { argb: C.navy } }, bottom: { style: 'medium', color: { argb: C.navy } }, left: thin(C.slate3), right: thin(C.slate3) } };
+      const set = (col, v, o = {}) => cell(`${col}${r}`, v, { ...st, ...o });
+      const a = 13, z = r - 1;
+      set('B', 'TOTAL CONSOLIDADO RED', { alignment: left });
+      [['C', T.total], ['D', T.bajas], ['E', T.activa], ['F', T.verde], ['G', T.amarillo], ['H', T.rojo]].forEach(([col, v]) => set(col, { formula: `SUM(${col}${a}:${col}${z})`, result: v }, { numFmt: '#,##0' }));
+      set('I', { formula: `IF(E${r}>0,F${r}/E${r},0)`, result: T.saludRed }, { numFmt: '0.00%' });
+      set('J', { formula: `IF(E${r}>0,F${r}/E${r},0)`, result: T.dispEstricta }, { numFmt: '0.00%' });
+      set('K', { formula: `IF(E${r}>0,(F${r}+0.5*G${r})/E${r},0)`, result: T.dispPonderada }, { numFmt: '0.00%' });
+      set('L', { formula: `J${r}-$F$5`, result: T.dispEstricta - meta }, { numFmt: '+0.00%;-0.00%;0.00%' });
+      set('M', { formula: `IF(J${r}>=$F$5,"CUMPLE SLA","BAJO META")`, result: T.dispEstricta >= meta ? 'CUMPLE SLA' : 'BAJO META' });
+    }
+    ws.addConditionalFormatting({ ref: 'I13:I16', rules: [{ type: 'dataBar', priority: 1, minLength: 0, maxLength: 100, gradient: true, border: false,
+      cfvo: [{ type: 'num', value: 0 }, { type: 'num', value: 1 }], color: { argb: C.bar } }] });
+    ws.addConditionalFormatting({ ref: 'M13:M16', rules: [
+      { type: 'cellIs', operator: 'equal', formulae: ['"CUMPLE SLA"'], priority: 2, style: { font: { color: { argb: C.g }, bold: true }, fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: C.gBg } } } },
+      { type: 'cellIs', operator: 'equal', formulae: ['"BAJO META"'], priority: 3, style: { font: { color: { argb: C.r }, bold: true }, fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: C.rBg } } } }] });
+    ws.addConditionalFormatting({ ref: 'L13:L16', rules: [
+      { type: 'cellIs', operator: 'lessThan', formulae: ['0'], priority: 4, style: { font: { color: { argb: C.r }, bold: true } } },
+      { type: 'cellIs', operator: 'greaterThanOrEqual', formulae: ['0'], priority: 5, style: { font: { color: { argb: C.g }, bold: true } } }] });
+
+    // 2. Gráficos (zona reservada, se dibujan al final con JSZip)
+    section(18, '2. ANÁLISIS VISUAL DE OPERATIVIDAD Y DISPONIBILIDAD');
+    for (let r = 19; r <= 33; r++) ws.getRow(r).height = 18;
+
+    // 3. Panel de atención prioritaria
+    const inc = (S.incidencias || []).slice().sort((a, b) => ((b.ESTADO === 'ROJO') - (a.ESTADO === 'ROJO')) || ((b.HORAS || 0) - (a.HORAS || 0)));
+    ws.getRow(34).addPageBreak();
+    section(35, `3. PANEL DE ATENCIÓN PRIORITARIA — PUNTOS CON FALLA O ALERTA (${inc.length} INCIDENCIA${inc.length === 1 ? '' : 'S'})`);
+    ws.getRow(36).height = 24;
+    const hdr = { font: font(C.white, 10, true), fill: fill(C.slate8), alignment: center, border: boxBorder(C.slate7) };
+    cell('B36', '#', hdr); cell('C36', 'Tecnología', hdr); cell('D36', 'ID', hdr);
+    mergeStyle('E36:G36', 'Nombre del Punto / Antena', hdr); mergeStyle('H36:I36', 'Último Reporte', hdr);
+    cell('J36', 'Días Caído', hdr); cell('K36', 'Severidad', hdr); mergeStyle('L36:M36', 'Diagnóstico / Acción Requerida', hdr);
+    let rr = 37;
+    if (!inc.length) {
+      ws.getRow(rr).height = 24;
+      mergeStyle(`B${rr}:M${rr}`, '✔ Sin incidencias: todos los puntos activos reportan dentro del umbral verde.', { font: font(C.g, 10, true), fill: fill(C.gBg), alignment: center, border: boxBorder(C.slate2) });
+      rr++;
+    }
+    inc.forEach((r, i) => {
+      const roj = r.ESTADO === 'ROJO', bg = i % 2 ? C.slate0 : C.white, b = boxBorder(C.slate2);
+      ws.getRow(rr).height = 20;
+      const base = { font: font(C.navy, 9), fill: fill(bg), alignment: center, border: b };
+      cell(`B${rr}`, i + 1, base);
+      cell(`C${rr}`, r.GRUPO, { ...base, font: font(C.navy, 9, true) });
+      cell(`D${rr}`, r.ID, base);
+      mergeStyle(`E${rr}:G${rr}`, r.NOMBRE, { ...base, font: font(C.navy, 10, true), alignment: left });
+      mergeStyle(`H${rr}:I${rr}`, xd(r.CONECTIVIDAD_DT) || '-', { ...base, numFmt: 'dd/mm/yyyy hh:mm' });
+      cell(`J${rr}`, r.HORAS !== null && r.HORAS !== undefined ? r.DIAS : '-', { ...base, numFmt: '0.0', font: font(roj ? C.r : C.y, 10, true) });
+      cell(`K${rr}`, roj ? 'CRÍTICO' : 'ALERTA', { ...base, font: font(roj ? C.r : C.y, 9, true), fill: fill(roj ? C.rBg : C.yBg) });
+      mergeStyle(`L${rr}:M${rr}`, accion(r), { ...base, alignment: left });
+      rr++;
+    });
+    rr++;
+    ws.mergeCells(`B${rr}:M${rr}`);
+    cell(`B${rr}`, `Criterio: VERDE < ${uV} h sin reportar · AMARILLO entre ${uV} y ${uA} h (o marcado INACTIVO) · ROJO > ${uA} h · Disp. ponderada cuenta las alertas al 50%. Detalle completo en la hoja "Base de Datos".`,
+      { font: font(C.slate5, 8, false, { italic: true }), alignment: { horizontal: 'left', vertical: 'middle', wrapText: true } });
+    ws.getRow(rr).height = 26;
+    ws.pageSetup.printArea = `A1:N${rr}`;
+
+    /* ===== Hoja 2: Base de Datos ===== */
+    const db = wb.addWorksheet('Base de Datos', {
+      views: [{ state: 'frozen', ySplit: 1, zoomScale: 90 }],
+      properties: { tabColor: { argb: C.blue } },
+      pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:1' }
+    });
+    const cols = [['Tecnología / Grupo', 18], ['ID', 11], ['Nombre / Punto', 32], ['Último Reporte (Fecha/Hora)', 22], ['Radio RX', 20], ['Comando RX', 14], ['% Disp. Sistema', 14], ['Observación Reporte', 26], ['Horas sin Reportar', 15], ['Estado Semáforo', 17], ['Diagnóstico Automático', 40]];
+    cols.forEach(([h, w], i) => { db.getColumn(i + 1).width = w; const c = db.getRow(1).getCell(i + 1); c.value = h; c.font = font(C.white, 10, true); c.fill = fill(C.navy); c.alignment = center; c.border = boxBorder(C.slate7); });
+    db.getRow(1).height = 30;
+    const D5 = `'Dashboard Ejecutivo'!$C$5`;
+    rows.forEach((r, i) => {
+      const n = i + 2, row = db.getRow(n), bg = i % 2 ? C.slate0 : C.white;
+      row.height = 18;
+      const dt = xd(r.CONECTIVIDAD_DT), rx = asDate(r.RADIO_RX);
+      const vals = [
+        r.GRUPO, r.ID, r.NOMBRE, dt || '-',
+        rx ? xd(rx) : (r.RADIO_RX || '-'), r.COMANDO_RX || '-', (r.DISP_SIS ?? '') === '' ? '-' : r.DISP_SIS, r.OBS_ORIG ? r.OBS_ORIG : null,
+        { formula: `IF(ISNUMBER(D${n}),ROUND((${D5}-D${n})*24,2),"")`, result: r.HORAS ?? '' },
+        { formula: `IF(ISNUMBER(SEARCH("DESINSTALADO",H${n})),"DESINSTALADO",IF(AND(ISNUMBER(I${n}),I${n}>'Dashboard Ejecutivo'!$L$5),"ROJO",IF(OR(UPPER(TRIM(H${n}))="INACTIVO",AND(ISNUMBER(I${n}),I${n}>='Dashboard Ejecutivo'!$I$5)),"AMARILLO","VERDE")))`, result: r.ESTADO },
+        { formula: `IF(J${n}="DESINSTALADO","Excluido: "&H${n},IF(J${n}="VERDE",IF(H${n}<>"","Operativo ("&H${n}&")","Operativo en línea"),IF(J${n}="AMARILLO",IF(ISNUMBER(I${n}),"Alerta reciente ("&ROUND(I${n},1)&"h sin reportar)","Alerta: "&H${n}),"Crítico: "&ROUND(I${n}/24,1)&" días sin reportar")))`, result: diagnostico(r) }
+      ];
+      vals.forEach((v, j) => {
+        const c = row.getCell(j + 1); c.value = v;
+        c.font = font(C.navy, 10, j === 9); c.fill = fill(bg); c.border = boxBorder(C.slate2);
+        c.alignment = (j === 2 || j === 7 || j === 10) ? { horizontal: 'left', vertical: 'middle', indent: 1 } : center;
+        if (j === 3 || (j === 4 && rx)) c.numFmt = 'dd/mm/yyyy hh:mm:ss';
+        if (j === 6 && typeof v === 'number') c.numFmt = '0.00';
+        if (j === 8) c.numFmt = '0.00';
+      });
+    });
+    db.autoFilter = { from: 'A1', to: `K${LAST}` };
+    db.addConditionalFormatting({ ref: `J2:J${LAST}`, rules: [
+      ['VERDE', C.g, C.gBg], ['AMARILLO', C.y, C.yBg], ['ROJO', C.r, C.rBg], ['DESINSTALADO', C.grayTx, C.slate1]
+    ].map(([t, fc, bc], i) => ({ type: 'cellIs', operator: 'equal', formulae: [`"${t}"`], priority: i + 1, style: { font: { color: { argb: fc }, bold: true }, fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: bc } } } })) });
+
+    const buf = await wb.xlsx.writeBuffer();
+    return injectCharts(JSZip, buf, G, T);
+  }
+
+  /* ---------- 4) Gráficos nativos de Excel (se insertan en el .xlsx con JSZip) ---------- */
+  const SH = `'Dashboard Ejecutivo'`;
+  const strCache = vals => `<c:strCache><c:ptCount val="${vals.length}"/>${vals.map((v, i) => `<c:pt idx="${i}"><c:v>${esc(v)}</c:v></c:pt>`).join('')}</c:strCache>`;
+  const numCache = (vals, fmt) => `<c:numCache><c:formatCode>${esc(fmt)}</c:formatCode><c:ptCount val="${vals.length}"/>${vals.map((v, i) => `<c:pt idx="${i}"><c:v>${+v || 0}</c:v></c:pt>`).join('')}</c:numCache>`;
+  const strRef = (f, vals) => `<c:strRef><c:f>${esc(f)}</c:f>${strCache(vals)}</c:strRef>`;
+  const numRef = (f, vals, fmt) => `<c:numRef><c:f>${esc(f)}</c:f>${numCache(vals, fmt)}</c:numRef>`;
+  const solid = hex => `<a:solidFill><a:srgbClr val="${hex}"/></a:solidFill>`;
+  const txPr = (sz, hex, bold, horiz) => `<c:txPr><a:bodyPr${horiz ? ' rot="0" vert="horz"' : ''}/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="${sz}" b="${bold ? 1 : 0}">${solid(hex)}<a:latin typeface="Calibri"/></a:defRPr></a:pPr><a:endParaRPr lang="es-PE"/></a:p></c:txPr>`;
+  const title = t => `<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1100" b="1">${solid('0F172A')}<a:latin typeface="Calibri"/></a:defRPr></a:pPr><a:r><a:rPr lang="es-PE" sz="1100" b="1">${solid('0F172A')}<a:latin typeface="Calibri"/></a:rPr><a:t>${esc(t)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`;
+  const legend = `<c:legend><c:legendPos val="b"/><c:overlay val="0"/>${txPr(900, '475569')}</c:legend>`;
+  const space = body => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><c:date1904 val="0"/><c:lang val="es-ES"/><c:roundedCorners val="0"/><c:chart>${body}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart><c:spPr>${solid('FFFFFF')}<a:ln w="9525">${solid('CBD5E1')}</a:ln></c:spPr>${txPr(900, '475569')}</c:chartSpace>`;
+  const dl = (fmt, hex, pos, sz = 900) => `<c:dLbls><c:numFmt formatCode="${esc(fmt)}" sourceLinked="0"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>${txPr(sz, hex, true)}${pos ? `<c:dLblPos val="${pos}"/>` : ''}<c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbls>`;
+  const axes = (catPos, valPos, valFmt, opts = {}) => `<c:catAx><c:axId val="111"/><c:scaling><c:orientation val="${opts.reverse ? 'maxMin' : 'minMax'}"/></c:scaling><c:delete val="0"/><c:axPos val="${catPos}"/><c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:spPr><a:ln w="9525">${solid('CBD5E1')}</a:ln></c:spPr>${txPr(opts.catSz || 900, '334155', true, true)}<c:crossAx val="222"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx><c:valAx><c:axId val="222"/><c:scaling><c:orientation val="minMax"/>${opts.max != null ? `<c:max val="${opts.max}"/>` : ''}${opts.min != null ? `<c:min val="${opts.min}"/>` : ''}</c:scaling><c:delete val="${opts.hideVal ? 1 : 0}"/><c:axPos val="${valPos}"/><c:majorGridlines><c:spPr><a:ln w="6350">${solid('E2E8F0')}</a:ln></c:spPr></c:majorGridlines><c:numFmt formatCode="${esc(valFmt)}" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:spPr><a:ln><a:noFill/></a:ln></c:spPr>${txPr(800, '64748B')}<c:crossAx val="111"/><c:crosses val="${opts.reverse ? 'max' : 'autoZero'}"/><c:crossBetween val="between"/></c:valAx>`;
+
+  function chartComposicion(G) {
+    const cats = G.map(g => g.grupo), n = G.length, catF = `${SH}!$B$13:$B$${12 + n}`;
+    const ser = (i, col, name, key, hex, lblHex) => `<c:ser><c:idx val="${i}"/><c:order val="${i}"/><c:tx>${strRef(`${SH}!$${col}$12`, [name])}</c:tx><c:spPr>${solid(hex)}<a:ln w="9525">${solid('FFFFFF')}</a:ln></c:spPr><c:invertIfNegative val="0"/>${dl('#,##0;-#,##0;;', lblHex, 'ctr')}<c:cat>${strRef(catF, cats)}</c:cat><c:val>${numRef(`${SH}!$${col}$13:$${col}$${12 + n}`, G.map(g => g[key]), '#,##0')}</c:val></c:ser>`;
+    return space(`${title('Composición Operativa por Tecnología (%)')}<c:autoTitleDeleted val="0"/><c:plotArea><c:layout/><c:barChart><c:barDir val="bar"/><c:grouping val="percentStacked"/><c:varyColors val="0"/>${ser(0, 'F', 'Verde (OK)', 'verde', '16A34A', 'FFFFFF')}${ser(1, 'G', 'Amarillo (Alerta)', 'amarillo', 'EAB308', '422006')}${ser(2, 'H', 'Rojo (Caído)', 'rojo', 'DC2626', 'FFFFFF')}<c:gapWidth val="55"/><c:overlap val="100"/><c:axId val="111"/><c:axId val="222"/></c:barChart>${axes('l', 'b', '0%', { reverse: true })}<c:spPr><a:noFill/></c:spPr></c:plotArea>${legend}`);
+  }
+  function chartDisp(G, T) {
+    const all = [...G, T], cats = all.map(g => g.grupo === 'TOTAL RED' ? 'TOTAL RED' : g.grupo), n = all.length, catF = `${SH}!$B$13:$B$${12 + n}`;
+    const ser = (i, col, name, key, hex) => `<c:ser><c:idx val="${i}"/><c:order val="${i}"/><c:tx>${strRef(`${SH}!$${col}$12`, [name])}</c:tx><c:spPr>${solid(hex)}</c:spPr><c:invertIfNegative val="0"/>${dl('0.0%', '0F172A', 'outEnd', 800)}<c:cat>${strRef(catF, cats)}</c:cat><c:val>${numRef(`${SH}!$${col}$13:$${col}$${12 + n}`, all.map(g => g[key]), '0.00%')}</c:val></c:ser>`;
+    return space(`${title('% Disp. Estricta vs. Ponderada')}<c:autoTitleDeleted val="0"/><c:plotArea><c:layout/><c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>${ser(0, 'J', '% Disp. Estricta', 'dispEstricta', '0F172A')}${ser(1, 'K', '% Disp. Ponderada', 'dispPonderada', '3B82F6')}<c:gapWidth val="70"/><c:overlap val="-10"/><c:axId val="111"/><c:axId val="222"/></c:barChart>${axes('b', 'l', '0%', { min: 0, max: 1.1, catSz: 800 })}<c:spPr><a:noFill/></c:spPr></c:plotArea>${legend}`);
+  }
+  function chartDonut(T, n) {
+    const tr = 13 + n, cols = ['F', 'G', 'H'], hex = ['16A34A', 'EAB308', 'DC2626'];
+    const dpts = hex.map((h, i) => `<c:dPt><c:idx val="${i}"/><c:bubble3D val="0"/><c:spPr>${solid(h)}<a:ln w="19050">${solid('FFFFFF')}</a:ln></c:spPr></c:dPt>`).join('');
+    const tot = (T.verde + T.amarillo + T.rojo) || 1;
+    const hide = [T.verde, T.amarillo, T.rojo].map((v, i) => (v / tot < 0.06) ? `<c:dLbl><c:idx val="${i}"/><c:delete val="1"/></c:dLbl>` : '').join('');
+    const lbls = `<c:dLbls>${hide}<c:numFmt formatCode="0.0%" sourceLinked="0"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>${txPr(1000, 'FFFFFF', true)}<c:showLegendKey val="0"/><c:showVal val="0"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="1"/><c:showBubbleSize val="0"/><c:showLeaderLines val="0"/></c:dLbls>`;
+    return space(`${title('Distribución Global Planta Activa')}<c:autoTitleDeleted val="0"/><c:plotArea><c:layout/><c:doughnutChart><c:varyColors val="1"/><c:ser><c:idx val="0"/><c:order val="0"/><c:tx><c:v>Planta activa</c:v></c:tx>${dpts}${lbls}<c:cat>${strRef(`${SH}!$F$12:$H$12`, ['Verde (OK)', 'Amarillo (Alerta)', 'Rojo (Caído)'])}</c:cat><c:val>${numRef(`${SH}!$F$${tr}:$H$${tr}`, [T.verde, T.amarillo, T.rojo], '#,##0')}</c:val></c:ser><c:firstSliceAng val="0"/><c:holeSize val="55"/></c:doughnutChart><c:spPr><a:noFill/></c:spPr></c:plotArea>${legend}`);
+  }
+
+  async function injectCharts(JSZip, buf, G, T) {
+    const zip = await JSZip.loadAsync(buf);
+    const wbRels = await zip.file('xl/_rels/workbook.xml.rels').async('string');
+    const wbXml = await zip.file('xl/workbook.xml').async('string');
+    const rid = (wbXml.match(/<sheet [^>]*name="Dashboard Ejecutivo"[^>]*r:id="([^"]+)"/) || [])[1];
+    const target = ((wbRels.match(new RegExp(`<Relationship [^>]*Id="${rid}"[^>]*/>`)) || [''])[0].match(/Target="([^"]+)"/) || [])[1] || 'worksheets/sheet1.xml';
+    const sheetPath = 'xl/' + target.replace(/^\/?xl\//, '').replace(/^\//, '');
+    const sheetName = sheetPath.split('/').pop();
+    const relsPath = sheetPath.replace(sheetName, `_rels/${sheetName}.rels`);
+
+    let k = 1; while (zip.file(`xl/drawings/drawing${k}.xml`)) k++;
+    let c0 = 1; while (zip.file(`xl/charts/chart${c0}.xml`)) c0++;
+    const charts = [chartComposicion(G), chartDisp(G, T), chartDonut(T, G.length)];
+    charts.forEach((x, i) => zip.file(`xl/charts/chart${c0 + i}.xml`, x));
+
+    // Anclas: B19:D33 · E19:I33 · J19:M33 (col/fila base 0)
+    const anchors = [[1, 4], [4, 9], [9, 13]];
+    const drawing = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">${anchors.map(([f, t], i) => `<xdr:twoCellAnchor editAs="oneCell"><xdr:from><xdr:col>${f}</xdr:col><xdr:colOff>${i ? 38100 : 0}</xdr:colOff><xdr:row>18</xdr:row><xdr:rowOff>57150</xdr:rowOff></xdr:from><xdr:to><xdr:col>${t}</xdr:col><xdr:colOff>${i < 2 ? 0 : 0}</xdr:colOff><xdr:row>33</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${i + 2}" name="Gráfico ${i + 1}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdC${i + 1}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>`).join('')}</xdr:wsDr>`;
+    zip.file(`xl/drawings/drawing${k}.xml`, drawing);
+    zip.file(`xl/drawings/_rels/drawing${k}.xml.rels`, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${charts.map((_, i) => `<Relationship Id="rIdC${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart${c0 + i}.xml"/>`).join('')}</Relationships>`);
+
+    // Relación hoja → dibujo
+    const relXml = `<Relationship Id="rIdHcDrw" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing${k}.xml"/>`;
+    const oldRels = zip.file(relsPath) ? await zip.file(relsPath).async('string') : null;
+    zip.file(relsPath, oldRels ? oldRels.replace('</Relationships>', relXml + '</Relationships>')
+      : `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${relXml}</Relationships>`);
+
+    let sx = await zip.file(sheetPath).async('string');
+    if (!/<worksheet[^>]*xmlns:r=/.test(sx)) sx = sx.replace('<worksheet', '<worksheet xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"');
+    // La barra de datos se deja en formato clásico (ExcelJS deja un x14:id vacío que Excel podría "reparar")
+    sx = sx.replace(/(<cfRule type="dataBar"[^>]*>[\s\S]*?<\/dataBar>)<extLst>[\s\S]*?<\/extLst>(<\/cfRule>)/g, '$1$2');
+    // <drawing> va después de pageMargins/pageSetup/headerFooter y antes de un extLst final (orden del esquema)
+    const tag = '<drawing r:id="rIdHcDrw"/>';
+    let pos = -1;
+    for (const re of [/<\/headerFooter>|<headerFooter\/>/g, /<pageSetup[^>]*\/>/g, /<pageMargins[^>]*\/>/g, /<printOptions[^>]*\/>/g]) {
+      let mm, last = null; while ((mm = re.exec(sx))) last = mm;
+      if (last) { pos = last.index + last[0].length; break; }
+    }
+    if (pos < 0) pos = sx.lastIndexOf('</worksheet>');
+    sx = sx.slice(0, pos) + tag + sx.slice(pos);
+    zip.file(sheetPath, sx);
+
+    let ct = await zip.file('[Content_Types].xml').async('string');
+    const ov = charts.map((_, i) => `<Override PartName="/xl/charts/chart${c0 + i}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>`).join('')
+      + `<Override PartName="/xl/drawings/drawing${k}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`;
+    ct = ct.replace('</Types>', ov + '</Types>');
+    zip.file('[Content_Types].xml', ct);
+    return zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', compression: 'DEFLATE' });
+  }
+
+  /* ---------- 5) Botón "Excel Ejecutivo" ---------- */
+  const canExport = () => (typeof isDevRole === 'function' && isDevRole()) || (typeof isNocOnlyRole === 'function' && isNocOnlyRole());
+  const _simple = window.nocExportExcelEjecutivo;
+  let busy = false;
+  window.nocExportExcelEjecutivo = async function () {
+    if (busy || !canExport() || !nocState.dfEval.length) return;
+    busy = true;
+    const b = $('btnNocExportExcel'), html = b ? b.innerHTML : '';
+    if (b) { b.disabled = true; b.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i>Generando...'; }
+    try {
+      const blob = await buildWorkbook();
+      const c = nocState.fechaCorte instanceof Date && !isNaN(nocState.fechaCorte) ? nocState.fechaCorte : new Date();
+      const name = `Tablero_Ejecutivo_Disponibilidad_${p2(c.getDate())}-${p2(c.getMonth() + 1)}-${c.getFullYear()}_${p2(c.getHours())}${p2(c.getMinutes())}.xlsx`;
+      const url = URL.createObjectURL(blob), a = document.createElement('a');
+      a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      nocShowAlert('Excel ejecutivo generado (Dashboard + Base de Datos con gráficos)', 'success');
+    } catch (e) {
+      console.error('[v29] Excel ejecutivo', e);
+      if (typeof _simple === 'function') { _simple(); showToast('No se pudo cargar el formato ejecutivo (¿sin conexión?): se exportó la versión simple'); }
+      else nocShowAlert('No se pudo generar el Excel: ' + e.message, 'error');
+    } finally {
+      busy = false;
+      if (b) { b.innerHTML = html; b.disabled = !nocState.dfEval.length; }
+    }
+  };
+  window.__mdzV29 = { buildWorkbook };
+})();
+</script>
+
 </body>
 </html>
