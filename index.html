@@ -14721,6 +14721,8 @@ body.theme-day .v27-fi { color:#0f172a; background:rgba(15,23,42,.03); border-co
   // v27.1: Recuperos lo usan dev y consola (noc). Los propietarios siguen solo para dev.
   const recOk = () => logged() && (dev() || (typeof isNocOnlyRole === 'function' && isNocOnlyRole()));
   const REC = { raw: [], data: [], loaded: false, loading: false, err: '', view: 'resumen', opened: false, q: '', live: false, ch: null, maxId: 0, nuevos: [], at: 0, M: {}, ANT: { on: false, r: 8, reg: 'ALL' }, GV: 'ALL' };
+  // v29.2: el Excel ejecutivo (Tabla de disponibilidad) lee estos datos para la hoja Recuperos
+  window.__mdzRecAPI = { REC, load: s => recLoad(s), enrich: r => enrich(r), parse: (wb, f) => mdzParseRecuperos(XLSX, wb, f) };
   const SEEN = 'mdz_recup_visto_v1';
   const RICON = '<svg viewBox="0 0 24 24"><path d="M3 20h18"/><path d="M6 16v-5M10 16V8M14 16v-3M18 16V6"/><circle cx="18" cy="4" r="1.6"/></svg>';
   const rnav = document.createElement('button');
@@ -16158,6 +16160,30 @@ body.theme-day .v27-fi { color:#0f172a; background:rgba(15,23,42,.03); border-co
     ws.getRow(rr).height = 26;
     ws.pageSetup.printArea = `A1:N${rr}`;
 
+    /* ===== (v29.2) Hoja Recuperos: se crea aquí para que quede 2.ª en el libro ===== */
+    const helpers = W => {
+      const cell = (a, v, o = {}) => { const c = W.getCell(a); if (v !== undefined) c.value = v; Object.assign(c, o); return c; };
+      const mergeStyle = (range, v, o) => { W.mergeCells(range); const c = cell(range.split(':')[0], v, o);
+        const [a, b] = range.split(':'); const ca = W.getCell(a), cb = W.getCell(b);
+        for (let r0 = ca.row; r0 <= cb.row; r0++) for (let c0 = ca.col; c0 <= cb.col; c0++) { const x = W.getRow(r0).getCell(c0); if (o.fill) x.fill = o.fill; if (o.border) x.border = o.border; }
+        return c; };
+      const section = (row, text) => { W.getRow(row).height = 22;
+        mergeStyle(`B${row}:M${row}`, text, { font: font(C.navy, 11, true), fill: fill(C.slate0), alignment: left, border: { left: { style: 'thick', color: { argb: C.blue } }, bottom: thin(C.slate3) } }); };
+      const kpiCards = list => { W.getRow(7).height = 20; W.getRow(8).height = 34; W.getRow(9).height = 18;
+        list.forEach(([a, b, t, hd, f, fmt, vc, bg, note]) => { const bc = C.slate3;
+          mergeStyle(`${a}7:${b}7`, t, { font: font(C.white, 8, true), fill: fill(hd), alignment: center, border: { top: thin(hd), left: thin(hd), right: thin(hd) } });
+          mergeStyle(`${a}8:${b}8`, f, { font: font(vc, 20, true), fill: fill(bg), alignment: center, numFmt: fmt, border: { left: thin(bc), right: thin(bc) } });
+          mergeStyle(`${a}9:${b}9`, note, { font: font(C.slate5, 8, false, { italic: true }), fill: fill(bg), alignment: center, border: { left: thin(bc), right: thin(bc), bottom: thin(bc) } }); }); };
+      return { cell, mergeStyle, section, kpiCards };
+    };
+    const wsR = wb.addWorksheet('Recuperos', {
+      views: [{ showGridLines: false, zoomScale: 90 }], properties: { tabColor: { argb: C.g } },
+      pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true,
+        margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 } },
+      headerFooter: { oddFooter: '&L&8HUNTER CORE · Indicadores estratégicos de recuperos&R&8Página &P de &N' }
+    });
+    const recData = await getRecuperos();
+
     /* ===== Hoja 2: Base de Datos ===== */
     const db = wb.addWorksheet('Base de Datos', {
       views: [{ state: 'frozen', ySplit: 1, zoomScale: 90 }],
@@ -16193,8 +16219,310 @@ body.theme-day .v27-fi { color:#0f172a; background:rgba(15,23,42,.03); border-co
       ['VERDE', C.g, C.gBg], ['AMARILLO', C.y, C.yBg], ['ROJO', C.r, C.rBg], ['DESINSTALADO', C.grayTx, C.slate1]
     ].map(([t, fc, bc], i) => ({ type: 'cellIs', operator: 'equal', formulae: [`"${t}"`], priority: i + 1, style: { font: { color: { argb: fc }, bold: true }, fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: bc } } } })) });
 
+    let recCharts = [];
+    try { recCharts = fillRecuperos(wb, wsR, recData, { ...helpers(wsR), dispGlobal: T.dispEstricta }); }
+    catch (e) { console.error('[v29.2] recuperos', e); }
+
     const buf = await wb.xlsx.writeBuffer();
-    return injectCharts(JSZip, buf, G, T);
+    return injectCharts(JSZip, buf, [
+      { sheet: 'Dashboard Ejecutivo', charts: [
+        { xml: chartComposicion(G), from: [1, 18], to: [4, 33] },
+        { xml: chartDisp(G, T), from: [4, 18], to: [9, 33], offX: 38100 },
+        { xml: chartDonut(T, G.length), from: [9, 18], to: [13, 33], offX: 38100 }] },
+      { sheet: 'Recuperos', charts: recCharts }
+    ]);
+  }
+
+
+  /* ---------- 3b) (v29.2) Hoja estratégica de RECUPEROS para gerencia ---------- */
+  async function getRecuperos() {
+    const api = window.__mdzRecAPI;
+    if (!api || !api.REC) return { data: [], err: 'El módulo de Recuperos no está disponible en esta sesión.' };
+    const R = api.REC;
+    if (!R.loaded) {
+      try { await api.load(true); } catch (e) {}
+      for (let i = 0; i < 60 && R.loading; i++) await new Promise(r => setTimeout(r, 250));
+    }
+    return { data: (R.data || []).filter(r => r.date instanceof Date && !isNaN(r.date)), err: R.err || '' };
+  }
+  const MES = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'];
+  const TECH = [['GPS', 'GPS (todas las líneas)'], ['LOJACK', 'LOJACK'], ['DETEKTOR', 'DETEKTOR'], ['OTROS', 'OTROS / SIN DISPOSITIVO']];
+  const FRANJAS = ['MADRUGADA (00-06 h)', 'MAÑANA (06-12 h)', 'TARDE (12-18 h)', 'NOCHE (18-24 h)', 'SIN HORA REGISTRADA'];
+  const franja = h => h == null ? FRANJAS[4] : FRANJAS[Math.min(3, Math.floor(h / 6))];
+  const median = a => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+  const rate = (a, b) => b ? a / b : 0;
+  const pctTxt = v => (v * 100).toFixed(1) + '%';
+  const sign = v => (v > 0 ? '▲ +' : v < 0 ? '▼ -' : '● ') + Math.abs(v * 100).toFixed(1);
+
+  function analyzeRec(all) {
+    // El periodo termina en el último caso registrado (si el Excel aún no trae el mes actual, no se muestran meses vacíos)
+    const last = all.reduce((m, r) => (r.date > m ? r.date : m), new Date(0));
+    const today = new Date(last.getFullYear(), last.getMonth(), last.getDate());
+    const start = new Date(today.getFullYear(), today.getMonth() - 11, 1);
+    const end = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 23, 59, 59);
+    const P = all.filter(r => r.date >= start && r.date <= end).sort((a, b) => b.date - a.date);
+    const recH = rs => median(rs.filter(r => r.recovered && r.trec).map(r => r.trec / 60));
+    const months = [];
+    for (let i = 0; i < 12; i++) {
+      const d = new Date(start.getFullYear(), start.getMonth() + i, 1), e = new Date(d.getFullYear(), d.getMonth() + 1, 1);
+      const rs = P.filter(r => r.date >= d && r.date < e);
+      const partial = i === 11 && new Date(today.getTime() + 864e5).getDate() !== 1;
+      months.push({ d, partial, label: `${MES[d.getMonth()]} ${d.getFullYear()}${partial ? ' (parcial)' : ''}`, robos: rs.length, rec: rs.filter(r => r.recovered).length, med: recH(rs) });
+    }
+    const techLabel = c => (TECH.find(t => t[0] === c) || TECH[3])[1];
+    const tech = TECH.map(([k, lbl]) => { const rs = P.filter(r => (r.cls || 'OTROS') === k || (k === 'OTROS' && !TECH.slice(0, 3).some(t => t[0] === r.cls))); return { lbl, robos: rs.length, rec: rs.filter(r => r.recovered).length, med: recH(rs) }; });
+    const zoneOf = r => r.zone || 'SIN DISTRITO';
+    const zc = {}; P.forEach(r => { const z = zoneOf(r); (zc[z] = zc[z] || []).push(r); });
+    const zones = Object.entries(zc).map(([z, rs]) => ({ z, robos: rs.length, rec: rs.filter(r => r.recovered).length, open30: rs.filter(r => !r.recovered && (r.daysOpen || 0) > 30).length }))
+      .sort((a, b) => b.robos - a.robos).slice(0, 10);
+    const fr = FRANJAS.map(f => { const rs = P.filter(r => franja(r.hour) === f); return { f, robos: rs.length, rec: rs.filter(r => r.recovered).length }; });
+    const bc = {}; P.forEach(r => { const b = r.brand || 'SIN DATO'; (bc[b] = bc[b] || []).push(r); });
+    const brands = Object.entries(bc).map(([b, rs]) => ({ b, robos: rs.length, rec: rs.filter(r => r.recovered).length })).sort((a, b) => b.robos - a.robos).slice(0, 5);
+    const d30 = new Date(today.getTime() - 29 * 864e5), d60 = new Date(today.getTime() - 59 * 864e5);
+    const last30 = all.filter(r => r.date >= d30 && r.date <= end).length, prev30 = all.filter(r => r.date >= d60 && r.date < d30).length;
+    const tot = P.length, rec = P.filter(r => r.recovered).length;
+    const histRate = rate(all.filter(r => r.recovered).length, all.length);
+    const open30 = P.filter(r => !r.recovered && (r.daysOpen || 0) > 30).length;
+    return { start, end, today, P, months, tech, zones, fr, brands, last30, prev30, tot, rec, rate: rate(rec, tot), histRate, medAll: recH(P), open30, techLabel, zoneOf, all };
+  }
+
+  function conclusiones(A, disp) {
+    const out = [];
+    const m3 = A.months.slice(-3).filter(m => m.robos), r3 = rate(m3.reduce((a, m) => a + m.rec, 0), m3.reduce((a, m) => a + m.robos, 0));
+    out.push(`Tasa de recupero de los últimos 12 meses: ${pctTxt(A.rate)} (${A.rec} de ${A.tot} vehículos). En los últimos 3 meses fue ${pctTxt(r3)} (${sign(r3 - A.rate)} pp frente al promedio del periodo).`);
+    if (A.prev30 || A.last30) {
+      const v = A.prev30 ? A.last30 / A.prev30 - 1 : null;
+      out.push(`Robos de los últimos 30 días: ${A.last30}${v === null ? '' : ` frente a ${A.prev30} de los 30 días previos (${v >= 0 ? '▲ +' : '▼ '}${(v * 100).toFixed(0)}%)`}. ${v !== null && v > 0.15 ? 'Tendencia al alza: conviene reforzar la vigilancia en los distritos foco.' : v !== null && v < -0.15 ? 'Tendencia a la baja respecto al mes previo.' : 'Volumen estable.'}`);
+    }
+    if (A.zones.length >= 3 && A.tot) {
+      const t3 = A.zones.slice(0, 3), sh = t3.reduce((a, z) => a + z.robos, 0) / A.tot;
+      out.push(`Concentración: ${t3.map(z => z.z).join(', ')} suman el ${pctTxt(sh)} de los robos. Son los distritos prioritarios para cobertura de antenas y patrullaje.`);
+    }
+    const zl = A.zones.filter(z => z.robos >= 5).sort((a, b) => rate(a.rec, a.robos) - rate(b.rec, b.robos))[0];
+    if (zl) out.push(`Menor efectividad: ${zl.z} recupera solo el ${pctTxt(rate(zl.rec, zl.robos))} de sus ${zl.robos} robos. Se recomienda evaluar la cobertura de RF en esa zona.`);
+    const tk = A.tech.filter(t => t.robos >= 5).sort((a, b) => rate(b.rec, b.robos) - rate(a.rec, a.robos));
+    if (tk.length >= 2) out.push(`Por tecnología, ${tk[0].lbl} logra la mejor tasa (${pctTxt(rate(tk[0].rec, tk[0].robos))}) y ${tk[tk.length - 1].lbl} la más baja (${pctTxt(rate(tk[tk.length - 1].rec, tk[tk.length - 1].robos))}).`);
+    const fk = A.fr.filter(f => f.f !== FRANJAS[4]).sort((a, b) => b.robos - a.robos)[0];
+    if (fk && fk.robos && A.tot) out.push(`Franja horaria crítica: ${fk.f.toLowerCase()} concentra el ${pctTxt(fk.robos / A.tot)} de los robos. Conviene reforzar el monitoreo de consola en ese horario.`);
+    if (A.medAll != null) out.push(`Tiempo mediano de recupero: ${A.medAll < 24 ? A.medAll.toFixed(1) + ' horas' : (A.medAll / 24).toFixed(1) + ' días'} (mitad de los vehículos recuperados se ubicó en menos de ese tiempo).`);
+    if (A.open30) out.push(`Hay ${A.open30} casos sin recuperar con más de 30 días abiertos. Se recomienda depurar o actualizar su estado con consola para que el indicador sea fiel.`);
+    if (disp != null) out.push(`Disponibilidad global de la red de RF al corte: ${pctTxt(disp)}. Sostener la disponibilidad de antenas es la base para mantener la tasa de recupero.`);
+    return out;
+  }
+
+  // Llena la hoja "Recuperos" (ya creada) y crea "Recuperos - Detalle". Devuelve los gráficos a insertar.
+  function fillRecuperos(wb, ws, R, ctx) {
+    const { cell, mergeStyle, section, kpiCards, dispGlobal } = ctx;
+    const RS = `'Recuperos'`, DT = `'Recuperos - Detalle'`;
+    [3, 24, 16, 13, 12, 12, 14, 13, 15, 12, 12, 15, 21, 3, 12].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+    ws.getColumn(15).hidden = true;
+    ws.getRow(1).height = 8; ws.getRow(2).height = 34; ws.getRow(3).height = 22; ws.getRow(4).height = 8;
+    const now = new Date();
+    const ttl = d => mergeStyle('B2:M2', `INDICADORES ESTRATÉGICOS DE ROBOS Y RECUPEROS — ${MES[d.getMonth()]} ${d.getFullYear()}`, { font: font(C.white, 16, true), fill: fill(C.navy), alignment: left });
+    if (!R.data.length) {
+      ttl(now);
+      mergeStyle('B3:M3', 'Fuente: Excel STATUS DE RECUPERO (consola)', { font: font(C.slate3, 10), fill: fill(C.slate8), alignment: left });
+      ws.getRow(6).height = 40;
+      mergeStyle('B6:M6', R.err || 'Aún no hay casos de recuperos cargados. Sube el Excel STATUS DE RECUPERO en el módulo Recuperos y vuelve a exportar.', { font: font(C.y, 11, true), fill: fill(C.yBg), alignment: center, border: boxBorder(C.slate3) });
+      return [];
+    }
+    const A = analyzeRec(R.data), N = A.P.length, LAST = Math.max(2, N + 1);
+    ttl(A.today);
+    const dr = col => `${DT}!$${col}$2:$${col}$${LAST}`;
+    const inP = `${dr('A')},">="&$C$5,${dr('A')},"<"&($F$5+1)`;
+    mergeStyle('B3:M3', `Fuente: Excel STATUS DE RECUPERO (consola)   |   Periodo: 12 meses hasta el último caso registrado (${p2(A.today.getDate())}/${p2(A.today.getMonth() + 1)}/${A.today.getFullYear()})   |   ${A.all.length.toLocaleString('es-PE')} casos registrados en total   |   Generado por HUNTER CORE`, { font: font(C.slate3, 10), fill: fill(C.slate8), alignment: left });
+
+    // Parámetros
+    ws.getRow(5).height = 22;
+    const lbl = (a, t) => cell(a, t, { font: font(C.slate5, 9, true), fill: fill(C.slate0), alignment: { horizontal: 'right', vertical: 'middle' }, border: boxBorder(C.slate2) });
+    const par = (a, v, fmt, blue) => cell(a, v, { font: font(blue ? C.blue : C.navy, 10, true), fill: fill(blue ? C.blueBg : C.white), alignment: center, numFmt: fmt || 'General', border: boxBorder(C.slate3) });
+    lbl('B5', 'PERIODO DESDE:'); par('C5', xd(A.start), 'dd/mm/yyyy', true);
+    lbl('D5', ''); lbl('E5', 'HASTA:'); par('F5', xd(A.today), 'dd/mm/yyyy', true);
+    lbl('G5', ''); lbl('H5', 'CASOS EN EL PERIODO:'); par('I5', { formula: `COUNTIFS(${inP})`, result: N }, '#,##0');
+    lbl('J5', ''); lbl('K5', 'TASA HISTÓRICA:'); par('L5', A.histRate, '0.0%');
+    ws.getRow(6).height = 8;
+
+    // Filas de las tablas
+    const R1 = 13, RT1 = R1 + 12;          // meses 13..24, total 25
+    const R2 = 29, RT2 = R2 + TECH.length; // tecnologías 29..32, total 33
+    const R3 = 38;                         // distritos 38..47
+    const R4 = 51;                         // franjas / marcas 51..55
+    const v30 = A.prev30 ? A.last30 / A.prev30 - 1 : null;
+    kpiCards([
+      ['B', 'C', 'ROBOS (ÚLTIMOS 12 MESES)', C.navy, { formula: `C${RT1}`, result: A.tot }, '#,##0', C.navy, C.white, `Promedio ${(A.tot / 12).toFixed(1)} por mes`],
+      ['D', 'E', 'VEHÍCULOS RECUPERADOS', C.g, { formula: `D${RT1}`, result: A.rec }, '#,##0', C.g, C.gBg, 'Estado recuperado en consola'],
+      ['F', 'G', 'TASA DE RECUPERO', C.blue, { formula: `F${RT1}`, result: A.rate }, '0.0%', C.blue, C.blueBg, `Histórico: ${pctTxt(A.histRate)}`],
+      ['H', 'I', `ROBOS 30 DÍAS (AL ${p2(A.today.getDate())}/${p2(A.today.getMonth() + 1)})`, C.slate7, A.last30, '#,##0', C.navy, C.white, v30 === null ? 'Sin datos del periodo previo' : `vs 30 días previos: ${v30 >= 0 ? '▲ +' : '▼ '}${(v30 * 100).toFixed(0)}%`],
+      ['J', 'K', 'TIEMPO MEDIANO DE RECUPERO', C.y, A.medAll == null ? '-' : +(A.medAll).toFixed(1), '0.0" h"', C.y, C.yBg, 'Desde la denuncia'],
+      ['L', 'M', 'NO RECUPERADOS', C.r, { formula: `E${RT1}`, result: A.tot - A.rec }, '#,##0', C.r, C.rBg, `${A.open30} con más de 30 días abiertos`]
+    ]);
+    ws.getRow(10).height = 10;
+    const head = (row, cols) => { ws.getRow(row).height = 36; cols.forEach(([a, t]) => { if (a.includes(':')) mergeStyle(a, t, { font: font(C.white, 10, true), fill: fill(C.slate8), alignment: center, border: boxBorder(C.slate7) }); else cell(a, t, { font: font(C.white, 10, true), fill: fill(C.slate8), alignment: center, border: boxBorder(C.slate7) }); }); };
+    const st = (bg, extra = {}) => ({ font: font(C.navy, 10), fill: fill(bg), alignment: center, border: boxBorder(C.slate2), ...extra });
+
+    // 1. Evolución mensual
+    section(11, '1. EVOLUCIÓN MENSUAL DE ROBOS Y RECUPEROS (ÚLTIMOS 12 MESES)');
+    head(12, [['B12', 'Mes'], ['C12', 'Robos'], ['D12', 'Recuperados'], ['E12', 'No recuperados'], ['F12', '% Recupero'], ['G12', 'Var. robos vs mes anterior'], ['H12', 'Tiempo mediano recupero (h)']]);
+    A.months.forEach((m, i) => {
+      const r = R1 + i, bg = i % 2 ? C.slate0 : C.white; ws.getRow(r).height = 18;
+      ws.getCell(`O${r}`).value = xd(m.d); ws.getCell(`O${r}`).numFmt = 'dd/mm/yyyy';
+      const crit = `${dr('A')},">="&$O${r},${dr('A')},"<"&EDATE($O${r},1)`;
+      cell(`B${r}`, m.label, st(bg, { font: font(C.navy, 10, true), alignment: left }));
+      cell(`C${r}`, { formula: `COUNTIFS(${crit})`, result: m.robos }, st(bg, { numFmt: '#,##0', font: font(C.navy, 10, true) }));
+      cell(`D${r}`, { formula: `COUNTIFS(${crit},${dr('M')},"SI")`, result: m.rec }, st(bg, { numFmt: '#,##0', font: font(C.g, 10, true) }));
+      cell(`E${r}`, { formula: `C${r}-D${r}`, result: m.robos - m.rec }, st(bg, { numFmt: '#,##0', font: font(C.r, 10, true) }));
+      cell(`F${r}`, { formula: `IF(C${r}>0,D${r}/C${r},0)`, result: rate(m.rec, m.robos) }, st(bg, { numFmt: '0.0%', font: font(C.navy, 10, true) }));
+      const prev = i ? A.months[i - 1].robos : 0;
+      cell(`G${r}`, i && !m.partial ? { formula: `IF(C${r - 1}>0,C${r}/C${r - 1}-1,"")`, result: prev ? m.robos / prev - 1 : '' } : '-', st(bg, { numFmt: '+0%;-0%;0%' }));
+      cell(`H${r}`, m.med == null ? '-' : +m.med.toFixed(1), st(bg, { numFmt: '0.0' }));
+    });
+    {
+      const r = RT1, s = { font: font(C.navy, 10, true), fill: fill(C.slate2), alignment: center, border: { top: { style: 'medium', color: { argb: C.navy } }, bottom: { style: 'medium', color: { argb: C.navy } }, left: thin(C.slate3), right: thin(C.slate3) } };
+      ws.getRow(r).height = 22;
+      cell(`B${r}`, 'TOTAL 12 MESES', { ...s, alignment: left });
+      cell(`C${r}`, { formula: `SUM(C${R1}:C${RT1 - 1})`, result: A.tot }, { ...s, numFmt: '#,##0' });
+      cell(`D${r}`, { formula: `SUM(D${R1}:D${RT1 - 1})`, result: A.rec }, { ...s, numFmt: '#,##0' });
+      cell(`E${r}`, { formula: `SUM(E${R1}:E${RT1 - 1})`, result: A.tot - A.rec }, { ...s, numFmt: '#,##0' });
+      cell(`F${r}`, { formula: `IF(C${r}>0,D${r}/C${r},0)`, result: A.rate }, { ...s, numFmt: '0.0%' });
+      cell(`G${r}`, '', s);
+      cell(`H${r}`, A.medAll == null ? '-' : +A.medAll.toFixed(1), { ...s, numFmt: '0.0' });
+    }
+    ws.addConditionalFormatting({ ref: `F${R1}:F${RT1 - 1}`, rules: [{ type: 'dataBar', priority: 1, minLength: 0, maxLength: 100, gradient: true, cfvo: [{ type: 'num', value: 0 }, { type: 'num', value: 1 }], color: { argb: C.bar } }] });
+    ws.addConditionalFormatting({ ref: `G${R1 + 1}:G${RT1 - 1}`, rules: [
+      { type: 'cellIs', operator: 'greaterThan', formulae: ['0'], priority: 2, style: { font: { color: { argb: C.r }, bold: true } } },
+      { type: 'cellIs', operator: 'lessThan', formulae: ['0'], priority: 3, style: { font: { color: { argb: C.g }, bold: true } } }] });
+
+    // 2. Por tecnología
+    section(27, '2. EFECTIVIDAD DE RECUPERO POR TECNOLOGÍA DEL VEHÍCULO');
+    head(28, [['B28', 'Tecnología'], ['C28', 'Robos'], ['D28', 'Recuperados'], ['E28', '% Recupero'], ['F28', 'Participación en robos'], ['G28', 'Tiempo mediano (h)']]);
+    A.tech.forEach((t, i) => {
+      const r = R2 + i, bg = i % 2 ? C.slate0 : C.white; ws.getRow(r).height = 26;
+      cell(`B${r}`, t.lbl, st(bg, { font: font(C.navy, 10, true), alignment: left }));
+      cell(`C${r}`, { formula: `COUNTIFS(${dr('H')},B${r},${inP})`, result: t.robos }, st(bg, { numFmt: '#,##0', font: font(C.navy, 10, true) }));
+      cell(`D${r}`, { formula: `COUNTIFS(${dr('H')},B${r},${dr('M')},"SI",${inP})`, result: t.rec }, st(bg, { numFmt: '#,##0', font: font(C.g, 10, true) }));
+      cell(`E${r}`, { formula: `IF(C${r}>0,D${r}/C${r},0)`, result: rate(t.rec, t.robos) }, st(bg, { numFmt: '0.0%', font: font(C.blue, 10, true) }));
+      cell(`F${r}`, { formula: `IF($C$${RT2}>0,C${r}/$C$${RT2},0)`, result: rate(t.robos, A.tot) }, st(bg, { numFmt: '0.0%' }));
+      cell(`G${r}`, t.med == null ? '-' : +t.med.toFixed(1), st(bg, { numFmt: '0.0' }));
+    });
+    {
+      const r = RT2, s = { font: font(C.navy, 10, true), fill: fill(C.slate2), alignment: center, border: { top: { style: 'medium', color: { argb: C.navy } }, bottom: { style: 'medium', color: { argb: C.navy } }, left: thin(C.slate3), right: thin(C.slate3) } };
+      ws.getRow(r).height = 24;
+      cell(`B${r}`, 'TOTAL', { ...s, alignment: left });
+      cell(`C${r}`, { formula: `SUM(C${R2}:C${RT2 - 1})`, result: A.tot }, { ...s, numFmt: '#,##0' });
+      cell(`D${r}`, { formula: `SUM(D${R2}:D${RT2 - 1})`, result: A.rec }, { ...s, numFmt: '#,##0' });
+      cell(`E${r}`, { formula: `IF(C${r}>0,D${r}/C${r},0)`, result: A.rate }, { ...s, numFmt: '0.0%' });
+      cell(`F${r}`, { formula: `IF(C${r}>0,1,0)`, result: A.tot ? 1 : 0 }, { ...s, numFmt: '0.0%' });
+      cell(`G${r}`, A.medAll == null ? '-' : +A.medAll.toFixed(1), { ...s, numFmt: '0.0' });
+    }
+
+    // 3. Focos por distrito
+    ws.getRow(35).addPageBreak();
+    const medZ = median(A.zones.map(z => z.robos)) || 0;
+    section(36, '3. FOCOS DE ROBO: TOP 10 DISTRITOS Y NIVEL DE RIESGO');
+    head(37, [['B37', 'Distrito'], ['C37', 'Robos'], ['D37', '% del total'], ['E37', 'Recuperados'], ['F37', '% Recupero'], ['G37', 'No recuperados'], ['H37', 'Abiertos > 30 días'], ['I37', 'Nivel de riesgo']]);
+    for (let i = 0; i < 10; i++) {
+      const z = A.zones[i], r = R3 + i, bg = i % 2 ? C.slate0 : C.white; ws.getRow(r).height = 20;
+      if (!z) { ['B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'].forEach(c => cell(`${c}${r}`, c === 'B' ? '-' : '', st(bg))); continue; }
+      const zr = rate(z.rec, z.robos), hiVol = z.robos >= medZ, loRate = zr < A.rate;
+      const risk = hiVol && loRate ? 'ALTO' : (hiVol || loRate) ? 'MEDIO' : 'BAJO';
+      const rc = risk === 'ALTO' ? [C.r, C.rBg] : risk === 'MEDIO' ? [C.y, C.yBg] : [C.g, C.gBg];
+      cell(`B${r}`, z.z, st(bg, { font: font(C.navy, 10, true), alignment: left }));
+      cell(`C${r}`, { formula: `COUNTIFS(${dr('D')},B${r},${inP})`, result: z.robos }, st(bg, { numFmt: '#,##0', font: font(C.navy, 10, true) }));
+      cell(`D${r}`, { formula: `IF($I$5>0,C${r}/$I$5,0)`, result: rate(z.robos, N) }, st(bg, { numFmt: '0.0%' }));
+      cell(`E${r}`, { formula: `COUNTIFS(${dr('D')},B${r},${dr('M')},"SI",${inP})`, result: z.rec }, st(bg, { numFmt: '#,##0', font: font(C.g, 10, true) }));
+      cell(`F${r}`, { formula: `IF(C${r}>0,E${r}/C${r},0)`, result: zr }, st(bg, { numFmt: '0.0%', font: font(C.blue, 10, true) }));
+      cell(`G${r}`, { formula: `C${r}-E${r}`, result: z.robos - z.rec }, st(bg, { numFmt: '#,##0', font: font(C.r, 10, true) }));
+      cell(`H${r}`, z.open30, st(bg, { numFmt: '#,##0' }));
+      cell(`I${r}`, risk, st(rc[1], { font: font(rc[0], 9, true) }));
+    }
+
+    // 4. Franja horaria + 5. Marcas
+    ws.getRow(49).height = 22;
+    const sec2 = (range, text) => mergeStyle(range, text, { font: font(C.navy, 11, true), fill: fill(C.slate0), alignment: left, border: { left: { style: 'thick', color: { argb: C.blue } }, bottom: thin(C.slate3) } });
+    sec2('B49:F49', '4. FRANJA HORARIA DE LOS ROBOS');
+    sec2('H49:M49', '5. MARCAS MÁS AFECTADAS');
+    head(50, [['B50', 'Franja horaria'], ['C50', 'Robos'], ['D50', '% del total'], ['E50', 'Recuperados'], ['F50', '% Recupero'], ['H50:I50', 'Marca'], ['J50', 'Robos'], ['K50', '% del total'], ['L50', 'Recuperados'], ['M50', '% Recupero']]);
+    const frMax = Math.max(...A.fr.slice(0, 4).map(f => f.robos));
+    A.fr.forEach((f, i) => {
+      const r = R4 + i, bg = i % 2 ? C.slate0 : C.white, hot = f.robos === frMax && f.robos > 0 && i < 4; ws.getRow(r).height = 20;
+      cell(`B${r}`, f.f, st(hot ? C.rBg : bg, { font: font(hot ? C.r : C.navy, 10, true), alignment: left }));
+      cell(`C${r}`, { formula: `COUNTIFS(${dr('P')},B${r},${inP})`, result: f.robos }, st(bg, { numFmt: '#,##0', font: font(C.navy, 10, true) }));
+      cell(`D${r}`, { formula: `IF($I$5>0,C${r}/$I$5,0)`, result: rate(f.robos, N) }, st(bg, { numFmt: '0.0%' }));
+      cell(`E${r}`, { formula: `COUNTIFS(${dr('P')},B${r},${dr('M')},"SI",${inP})`, result: f.rec }, st(bg, { numFmt: '#,##0', font: font(C.g, 10, true) }));
+      cell(`F${r}`, { formula: `IF(C${r}>0,E${r}/C${r},0)`, result: rate(f.rec, f.robos) }, st(bg, { numFmt: '0.0%', font: font(C.blue, 10, true) }));
+    });
+    for (let i = 0; i < 5; i++) {
+      const b = A.brands[i], r = R4 + i, bg = i % 2 ? C.slate0 : C.white;
+      if (!b) { mergeStyle(`H${r}:I${r}`, '-', st(bg)); ['J', 'K', 'L', 'M'].forEach(c => cell(`${c}${r}`, '', st(bg))); continue; }
+      mergeStyle(`H${r}:I${r}`, b.b, st(bg, { font: font(C.navy, 10, true), alignment: left }));
+      cell(`J${r}`, { formula: `COUNTIFS(${dr('F')},H${r},${inP})`, result: b.robos }, st(bg, { numFmt: '#,##0', font: font(C.navy, 10, true) }));
+      cell(`K${r}`, { formula: `IF($I$5>0,J${r}/$I$5,0)`, result: rate(b.robos, N) }, st(bg, { numFmt: '0.0%' }));
+      cell(`L${r}`, { formula: `COUNTIFS(${dr('F')},H${r},${dr('M')},"SI",${inP})`, result: b.rec }, st(bg, { numFmt: '#,##0', font: font(C.g, 10, true) }));
+      cell(`M${r}`, { formula: `IF(J${r}>0,L${r}/J${r},0)`, result: rate(b.rec, b.robos) }, st(bg, { numFmt: '0.0%', font: font(C.blue, 10, true) }));
+    }
+
+    // 6. Conclusiones
+    ws.getRow(56).addPageBreak();
+    section(57, '6. CONCLUSIONES Y RECOMENDACIONES PARA GERENCIA');
+    let rr = 58;
+    conclusiones(A, dispGlobal).forEach((t, i) => {
+      ws.getRow(rr).height = 32;
+      mergeStyle(`B${rr}:M${rr}`, `${i + 1}.  ${t}`, { font: font(C.navy, 10), fill: fill(i % 2 ? C.slate0 : C.white), alignment: { horizontal: 'left', vertical: 'middle', wrapText: true, indent: 1 }, border: { left: { style: 'medium', color: { argb: C.blue } }, bottom: thin(C.slate2) } });
+      rr++;
+    });
+    rr++;
+    ws.mergeCells(`B${rr}:M${rr}`);
+    cell(`B${rr}`, 'Indicadores calculados automáticamente por HUNTER CORE con el Excel STATUS DE RECUPERO de consola. Las tablas usan fórmulas sobre la hoja "Recuperos - Detalle" (casos del periodo, sin datos personales). Tiempo de recupero = mediana de los casos recuperados con tiempo registrado.',
+      { font: font(C.slate5, 8, false, { italic: true }), alignment: { horizontal: 'left', vertical: 'middle', wrapText: true } });
+    ws.getRow(rr).height = 30;
+    ws.pageSetup.printArea = `A1:N${rr}`;
+
+    /* ===== Hoja: Recuperos - Detalle (sin placa ni propietario) ===== */
+    const dt = wb.addWorksheet('Recuperos - Detalle', {
+      views: [{ state: 'frozen', ySplit: 1, zoomScale: 90 }], properties: { tabColor: { argb: C.g } },
+      pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:1' }
+    });
+    const cols = [['Fecha', 12], ['Mes', 11], ['N° Op', 10], ['Distrito', 24], ['Tipo', 14], ['Marca', 16], ['Modelo', 18], ['Tecnología', 22], ['Dispositivo', 22], ['Modalidad', 18], ['Aseguradora', 18], ['Estado (consola)', 20], ['Recuperado', 12], ['Tiempo recupero (h)', 14], ['Días abierto', 11], ['Franja horaria', 20]];
+    cols.forEach(([h, w], i) => { dt.getColumn(i + 1).width = w; const c = dt.getRow(1).getCell(i + 1); c.value = h; c.font = font(C.white, 10, true); c.fill = fill(C.navy); c.alignment = center; c.border = boxBorder(C.slate7); });
+    dt.getRow(1).height = 30;
+    A.P.forEach((r, i) => {
+      const row = dt.getRow(i + 2), bg = i % 2 ? C.slate0 : C.white;
+      const vals = [xd(r.date), `${MES[r.date.getMonth()]} ${r.date.getFullYear()}`, r.op ?? '-', A.zoneOf(r), r.type || '-', r.brand || 'SIN DATO', r.model || '-', A.techLabel(r.cls), r.devRaw || '-', r.mod || '-', r.ins || '-', r.status || '-', r.recovered ? 'SI' : 'NO', r.recovered && r.trec ? +(r.trec / 60).toFixed(1) : '-', r.recovered ? '-' : (r.daysOpen ?? '-'), franja(r.hour)];
+      vals.forEach((v, j) => {
+        const c = row.getCell(j + 1); c.value = v; c.font = font(C.navy, 9, j === 12); c.fill = fill(bg); c.border = boxBorder(C.slate2);
+        c.alignment = [3, 5, 6, 7, 8, 9, 10, 11].includes(j) ? { horizontal: 'left', vertical: 'middle', indent: 1 } : center;
+        if (j === 0) c.numFmt = 'dd/mm/yyyy';
+      });
+    });
+    dt.autoFilter = { from: 'A1', to: `P${LAST}` };
+    dt.addConditionalFormatting({ ref: `M2:M${LAST}`, rules: [
+      { type: 'cellIs', operator: 'equal', formulae: ['"SI"'], priority: 1, style: { font: { color: { argb: C.g }, bold: true }, fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: C.gBg } } } },
+      { type: 'cellIs', operator: 'equal', formulae: ['"NO"'], priority: 2, style: { font: { color: { argb: C.r }, bold: true }, fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: C.rBg } } } }] });
+
+    // Gráficos de la hoja Recuperos
+    return [
+      { xml: chartRecMensual(A, RS, R1, RT1 - 1), from: [8, 11], to: [13, RT1] },
+      { xml: chartRecTech(A, RS, R2), from: [7, 27], to: [13, RT2 + 1] },
+      { xml: chartRecZonas(A, RS, R3), from: [9, 36], to: [13, R3 + 9] }
+    ];
+  }
+
+  function chartRecMensual(A, RS, a, z) {
+    const cats = A.months.map(m => m.label), catF = `${RS}!$B$${a}:$B$${z}`;
+    const bar = (i, col, name, key, hex) => `<c:ser><c:idx val="${i}"/><c:order val="${i}"/><c:tx>${strRef(`${RS}!$${col}$12`, [name])}</c:tx><c:spPr>${solid(hex)}</c:spPr><c:invertIfNegative val="0"/>${dl('#,##0;-#,##0;;', '334155', 'outEnd', 700)}<c:cat>${strRef(catF, cats)}</c:cat><c:val>${numRef(`${RS}!$${col}$${a}:$${col}$${z}`, A.months.map(m => m[key]), '#,##0')}</c:val></c:ser>`;
+    const line = `<c:ser><c:idx val="2"/><c:order val="2"/><c:tx>${strRef(`${RS}!$F$12`, ['% Recupero'])}</c:tx><c:spPr><a:ln w="28575" cap="rnd">${solid('2563EB')}<a:round/></a:ln></c:spPr><c:marker><c:symbol val="circle"/><c:size val="6"/><c:spPr>${solid('2563EB')}<a:ln w="9525">${solid('FFFFFF')}</a:ln></c:spPr></c:marker><c:cat>${strRef(catF, cats)}</c:cat><c:val>${numRef(`${RS}!$F$${a}:$F$${z}`, A.months.map(m => rate(m.rec, m.robos)), '0.0%')}</c:val><c:smooth val="0"/></c:ser>`;
+    const ax2 = `<c:catAx><c:axId val="333"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="1"/><c:axPos val="b"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="444"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx><c:valAx><c:axId val="444"/><c:scaling><c:orientation val="minMax"/><c:max val="1"/><c:min val="0"/></c:scaling><c:delete val="0"/><c:axPos val="r"/><c:numFmt formatCode="0%" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:spPr><a:ln><a:noFill/></a:ln></c:spPr>${txPr(800, '2563EB')}<c:crossAx val="333"/><c:crosses val="max"/><c:crossBetween val="between"/></c:valAx>`;
+    return space(`${title('Robos vs. recuperados por mes y % de recupero')}<c:autoTitleDeleted val="0"/><c:plotArea><c:layout/><c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>${bar(0, 'C', 'Robos', 'robos', '334155')}${bar(1, 'D', 'Recuperados', 'rec', '16A34A')}<c:gapWidth val="60"/><c:overlap val="-5"/><c:axId val="111"/><c:axId val="222"/></c:barChart><c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${line}<c:marker val="1"/><c:axId val="333"/><c:axId val="444"/></c:lineChart>${axes('b', 'l', '#,##0', { catSz: 700 })}${ax2}<c:spPr><a:noFill/></c:spPr></c:plotArea>${legend}`);
+  }
+  function chartRecTech(A, RS, a) {
+    const n = A.tech.length, z = a + n - 1, cats = A.tech.map(t => t.lbl);
+    const ser = `<c:ser><c:idx val="0"/><c:order val="0"/><c:tx>${strRef(`${RS}!$E$28`, ['% Recupero'])}</c:tx><c:spPr>${solid('2563EB')}</c:spPr><c:invertIfNegative val="0"/>${dl('0.0%', '0F172A', 'outEnd', 900)}<c:cat>${strRef(`${RS}!$B$${a}:$B$${z}`, cats)}</c:cat><c:val>${numRef(`${RS}!$E$${a}:$E$${z}`, A.tech.map(t => rate(t.rec, t.robos)), '0.0%')}</c:val></c:ser>`;
+    return space(`${title('% de recupero por tecnología')}<c:autoTitleDeleted val="0"/><c:plotArea><c:layout/><c:barChart><c:barDir val="bar"/><c:grouping val="clustered"/><c:varyColors val="0"/>${ser}<c:gapWidth val="45"/><c:axId val="111"/><c:axId val="222"/></c:barChart>${axes('l', 'b', '0%', { reverse: true, min: 0, max: 1, catSz: 800 })}<c:spPr><a:noFill/></c:spPr></c:plotArea>`);
+  }
+  function chartRecZonas(A, RS, a) {
+    const zs = A.zones.length ? A.zones : [{ z: '-', robos: 0, rec: 0 }], z = a + zs.length - 1, cats = zs.map(x => x.z), catF = `${RS}!$B$${a}:$B$${z}`;
+    const ser = (i, col, name, vals, hex) => `<c:ser><c:idx val="${i}"/><c:order val="${i}"/><c:tx>${strRef(`${RS}!$${col}$37`, [name])}</c:tx><c:spPr>${solid(hex)}<a:ln w="9525">${solid('FFFFFF')}</a:ln></c:spPr><c:invertIfNegative val="0"/>${dl('#,##0;-#,##0;;', 'FFFFFF', 'ctr', 800)}<c:cat>${strRef(catF, cats)}</c:cat><c:val>${numRef(`${RS}!$${col}$${a}:$${col}$${z}`, vals, '#,##0')}</c:val></c:ser>`;
+    return space(`${title('Top 10 distritos: recuperados vs. no recuperados')}<c:autoTitleDeleted val="0"/><c:plotArea><c:layout/><c:barChart><c:barDir val="bar"/><c:grouping val="stacked"/><c:varyColors val="0"/>${ser(0, 'E', 'Recuperados', zs.map(x => x.rec), '16A34A')}${ser(1, 'G', 'No recuperados', zs.map(x => x.robos - x.rec), 'DC2626')}<c:gapWidth val="45"/><c:overlap val="100"/><c:axId val="111"/><c:axId val="222"/></c:barChart>${axes('l', 'b', '#,##0', { reverse: true, catSz: 700 })}<c:spPr><a:noFill/></c:spPr></c:plotArea>${legend}`);
   }
 
   /* ---------- 4) Gráficos nativos de Excel (se insertan en el .xlsx con JSZip) ---------- */
@@ -16231,53 +16559,57 @@ body.theme-day .v27-fi { color:#0f172a; background:rgba(15,23,42,.03); border-co
     return space(`${title('Distribución Global Planta Activa')}<c:autoTitleDeleted val="0"/><c:plotArea><c:layout/><c:doughnutChart><c:varyColors val="1"/><c:ser><c:idx val="0"/><c:order val="0"/><c:tx><c:v>Planta activa</c:v></c:tx>${dpts}${lbls}<c:cat>${strRef(`${SH}!$F$12:$H$12`, ['Verde (OK)', 'Amarillo (Alerta)', 'Rojo (Caído)'])}</c:cat><c:val>${numRef(`${SH}!$F$${tr}:$H$${tr}`, [T.verde, T.amarillo, T.rojo], '#,##0')}</c:val></c:ser><c:firstSliceAng val="0"/><c:holeSize val="55"/></c:doughnutChart><c:spPr><a:noFill/></c:spPr></c:plotArea>${legend}`);
   }
 
-  async function injectCharts(JSZip, buf, G, T) {
+  async function injectCharts(JSZip, buf, specs) {
     const zip = await JSZip.loadAsync(buf);
     const wbRels = await zip.file('xl/_rels/workbook.xml.rels').async('string');
     const wbXml = await zip.file('xl/workbook.xml').async('string');
-    const rid = (wbXml.match(/<sheet [^>]*name="Dashboard Ejecutivo"[^>]*r:id="([^"]+)"/) || [])[1];
-    const target = ((wbRels.match(new RegExp(`<Relationship [^>]*Id="${rid}"[^>]*/>`)) || [''])[0].match(/Target="([^"]+)"/) || [])[1] || 'worksheets/sheet1.xml';
-    const sheetPath = 'xl/' + target.replace(/^\/?xl\//, '').replace(/^\//, '');
-    const sheetName = sheetPath.split('/').pop();
-    const relsPath = sheetPath.replace(sheetName, `_rels/${sheetName}.rels`);
-
     let k = 1; while (zip.file(`xl/drawings/drawing${k}.xml`)) k++;
-    let c0 = 1; while (zip.file(`xl/charts/chart${c0}.xml`)) c0++;
-    const charts = [chartComposicion(G), chartDisp(G, T), chartDonut(T, G.length)];
-    charts.forEach((x, i) => zip.file(`xl/charts/chart${c0 + i}.xml`, x));
-
-    // Anclas: B19:D33 · E19:I33 · J19:M33 (col/fila base 0)
-    const anchors = [[1, 4], [4, 9], [9, 13]];
-    const drawing = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">${anchors.map(([f, t], i) => `<xdr:twoCellAnchor editAs="oneCell"><xdr:from><xdr:col>${f}</xdr:col><xdr:colOff>${i ? 38100 : 0}</xdr:colOff><xdr:row>18</xdr:row><xdr:rowOff>57150</xdr:rowOff></xdr:from><xdr:to><xdr:col>${t}</xdr:col><xdr:colOff>${i < 2 ? 0 : 0}</xdr:colOff><xdr:row>33</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${i + 2}" name="Gráfico ${i + 1}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdC${i + 1}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>`).join('')}</xdr:wsDr>`;
-    zip.file(`xl/drawings/drawing${k}.xml`, drawing);
-    zip.file(`xl/drawings/_rels/drawing${k}.xml.rels`, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${charts.map((_, i) => `<Relationship Id="rIdC${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart${c0 + i}.xml"/>`).join('')}</Relationships>`);
-
-    // Relación hoja → dibujo
-    const relXml = `<Relationship Id="rIdHcDrw" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing${k}.xml"/>`;
-    const oldRels = zip.file(relsPath) ? await zip.file(relsPath).async('string') : null;
-    zip.file(relsPath, oldRels ? oldRels.replace('</Relationships>', relXml + '</Relationships>')
-      : `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${relXml}</Relationships>`);
-
-    let sx = await zip.file(sheetPath).async('string');
-    if (!/<worksheet[^>]*xmlns:r=/.test(sx)) sx = sx.replace('<worksheet', '<worksheet xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"');
-    // La barra de datos se deja en formato clásico (ExcelJS deja un x14:id vacío que Excel podría "reparar")
-    sx = sx.replace(/(<cfRule type="dataBar"[^>]*>[\s\S]*?<\/dataBar>)<extLst>[\s\S]*?<\/extLst>(<\/cfRule>)/g, '$1$2');
-    // <drawing> va después de pageMargins/pageSetup/headerFooter y antes de un extLst final (orden del esquema)
-    const tag = '<drawing r:id="rIdHcDrw"/>';
-    let pos = -1;
-    // (v29.1) se coloca después del ÚLTIMO de estos bloques: el salto de página (rowBreaks) va antes que el dibujo
-    for (const re of [/<\/ignoredErrors>/g, /<\/colBreaks>|<colBreaks[^>]*\/>/g, /<\/rowBreaks>|<rowBreaks[^>]*\/>/g, /<\/headerFooter>|<headerFooter\/>/g, /<pageSetup[^>]*\/>/g, /<pageMargins[^>]*\/>/g, /<printOptions[^>]*\/>/g]) {
-      let mm; while ((mm = re.exec(sx))) pos = Math.max(pos, mm.index + mm[0].length);
+    let cn = 1; while (zip.file(`xl/charts/chart${cn}.xml`)) cn++;
+    const overrides = [];
+    for (const spec of specs) {
+      if (!spec.charts || !spec.charts.length) continue;
+      const rid = (wbXml.match(new RegExp(`<sheet [^>]*name="${spec.sheet}"[^>]*r:id="([^"]+)"`)) || [])[1];
+      if (!rid) continue;
+      const target = ((wbRels.match(new RegExp(`<Relationship [^>]*Id="${rid}"[^>]*/>`)) || [''])[0].match(/Target="([^"]+)"/) || [])[1];
+      if (!target) continue;
+      const sheetPath = 'xl/' + target.replace(/^\/?xl\//, '').replace(/^\//, '');
+      const sheetFile = sheetPath.split('/').pop();
+      const relsPath = sheetPath.replace(sheetFile, `_rels/${sheetFile}.rels`);
+      const nums = spec.charts.map(() => cn++);
+      spec.charts.forEach((c, i) => { zip.file(`xl/charts/chart${nums[i]}.xml`, c.xml); overrides.push(`<Override PartName="/xl/charts/chart${nums[i]}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>`); });
+      const drawing = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">${spec.charts.map((c, i) => `<xdr:twoCellAnchor editAs="oneCell"><xdr:from><xdr:col>${c.from[0]}</xdr:col><xdr:colOff>${c.offX || 0}</xdr:colOff><xdr:row>${c.from[1]}</xdr:row><xdr:rowOff>57150</xdr:rowOff></xdr:from><xdr:to><xdr:col>${c.to[0]}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${c.to[1]}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${i + 2}" name="Gráfico ${i + 1}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdC${i + 1}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>`).join('')}</xdr:wsDr>`;
+      zip.file(`xl/drawings/drawing${k}.xml`, drawing);
+      zip.file(`xl/drawings/_rels/drawing${k}.xml.rels`, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${nums.map((n, i) => `<Relationship Id="rIdC${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart${n}.xml"/>`).join('')}</Relationships>`);
+      overrides.push(`<Override PartName="/xl/drawings/drawing${k}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`);
+      // Relación hoja → dibujo
+      const relXml = `<Relationship Id="rIdHcDrw" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing${k}.xml"/>`;
+      const oldRels = zip.file(relsPath) ? await zip.file(relsPath).async('string') : null;
+      zip.file(relsPath, oldRels ? oldRels.replace('</Relationships>', relXml + '</Relationships>')
+        : `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${relXml}</Relationships>`);
+      let sx = await zip.file(sheetPath).async('string');
+      if (!/<worksheet[^>]*xmlns:r=/.test(sx)) sx = sx.replace('<worksheet', '<worksheet xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"');
+      // <drawing> va después del ÚLTIMO de estos bloques (orden del esquema; el salto de página va antes que el dibujo)
+      const tag = '<drawing r:id="rIdHcDrw"/>';
+      let pos = -1;
+      for (const re of [/<\/ignoredErrors>/g, /<\/colBreaks>|<colBreaks[^>]*\/>/g, /<\/rowBreaks>|<rowBreaks[^>]*\/>/g, /<\/headerFooter>|<headerFooter\/>/g, /<pageSetup[^>]*\/>/g, /<pageMargins[^>]*\/>/g, /<printOptions[^>]*\/>/g]) {
+        let mm; while ((mm = re.exec(sx))) pos = Math.max(pos, mm.index + mm[0].length);
+      }
+      if (pos < 0) pos = sx.lastIndexOf('</worksheet>');
+      sx = sx.slice(0, pos) + tag + sx.slice(pos);
+      zip.file(sheetPath, sx);
+      k++;
     }
-    if (pos < 0) pos = sx.lastIndexOf('</worksheet>');
-    sx = sx.slice(0, pos) + tag + sx.slice(pos);
-    zip.file(sheetPath, sx);
+    // La barra de datos se deja en formato clásico en TODAS las hojas (ExcelJS deja un x14:id vacío que Excel "repara")
+    for (const f of Object.keys(zip.files).filter(f => /^xl\/worksheets\/sheet\d+\.xml$/.test(f))) {
+      const x = await zip.file(f).async('string');
+      const y = x.replace(/(<cfRule type="dataBar"[^>]*>[\s\S]*?<\/dataBar>)<extLst>[\s\S]*?<\/extLst>(<\/cfRule>)/g, '$1$2');
+      if (y !== x) zip.file(f, y);
+    }
 
     let ct = await zip.file('[Content_Types].xml').async('string');
-    const ov = charts.map((_, i) => `<Override PartName="/xl/charts/chart${c0 + i}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>`).join('')
-      + `<Override PartName="/xl/drawings/drawing${k}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`;
+    const ov = overrides.join('');
     ct = ct.replace('</Types>', ov + '</Types>');
     zip.file('[Content_Types].xml', ct);
     // (v29.1) Orden de las etiquetas de fuente según el esquema de Excel (ExcelJS a veces pone <color> antes de <sz>)
@@ -16308,7 +16640,7 @@ body.theme-day .v27-fi { color:#0f172a; background:rgba(15,23,42,.03); border-co
       const url = URL.createObjectURL(blob), a = document.createElement('a');
       a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 4000);
-      nocShowAlert('Excel ejecutivo generado (Dashboard + Base de Datos con gráficos)', 'success');
+      nocShowAlert('Excel ejecutivo generado (Dashboard, Recuperos y bases de datos con gráficos)', 'success');
     } catch (e) {
       console.error('[v29] Excel ejecutivo', e);
       if (typeof _simple === 'function') { _simple(); showToast('No se pudo cargar el formato ejecutivo (¿sin conexión?): se exportó la versión simple'); }
