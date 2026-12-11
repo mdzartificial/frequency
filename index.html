@@ -8708,7 +8708,7 @@ html body.tema-ejecutivo:not(.hunter-preauth) .hud-ico { filter: none !important
       if (a !== 'save') st.dirty = true;
       draw(); o.onChange && o.onChange(d);
     });
-    return { load, get data() { return st.d; }, redraw: draw };
+    return { load, get data() { return st.d; }, redraw: draw, markDirty() { st.dirty = true; }, host };   // v30: markDirty/host
   }
   window.__mdzEditTable = EditTable; window.__mdzTl = { load: tlLoad, save: tlSave };   // v26: RAFI y otros módulos reutilizan la tabla editable
   const colIdx = (cols, re) => cols.findIndex(c => re.test(c));
@@ -8876,7 +8876,7 @@ html body.tema-ejecutivo:not(.hunter-preauth) .hud-ico { filter: none !important
       costTec = EditTable(costHost.querySelector('#v10-cost-tec'), {
         mod: 'costos_tecnologia', seedFrom: 'price', icon: '🧩', title: 'Costos de tecnología (equipos)',
         sub: 'Estructura, radio, fuentes, antenas… Agrega las columnas que necesites. El resumen calcula cuánto cuesta levantar cada tecnología.',
-        defCols: ['Tecnología', 'Equipo', 'Código', 'Cantidad', 'Precio unitario (S/)', 'Proveedor', 'Almacén', 'Nota'],
+        defCols: ['Tecnología', 'Equipo', 'Código', 'Cantidad', 'Precio unitario (S/)', 'Precio unitario (US$)', 'T.C.', 'Proveedor', 'Almacén', 'Nota'],
         numRe: /cant|precio|costo|monto|total/i, afterDraw: techCostSummary
       });
       costZona = EditTable(costHost.querySelector('#v10-cost-zona'), {
@@ -8885,6 +8885,7 @@ html body.tema-ejecutivo:not(.hunter-preauth) .hud-ico { filter: none !important
         defCols: ['Zona', 'Fecha', 'Días', 'Técnicos', 'Transporte (S/)', 'Viáticos (S/)', 'Materiales (S/)', 'Otros (S/)', 'Nota'],
         numRe: /d[ií]as|t[eé]cnic|s\/|costo|transporte|vi[aá]tic|material|otros|monto/i, afterDraw: zonaSummary
       });
+      window.__mdzCostTec = costTec;   // v30: conversión S/ ⇄ US$
       costTec.load(); costZona.load();
     }
     if (!body.contains(costHost)) body.appendChild(costHost);
@@ -12598,6 +12599,7 @@ html body.hunter-preauth.login-fail #mdz-fail-fx{ display:block; }
   const U = () => Object.assign({}, DEF_CFG.umbrales, S.cfg.umbrales || {});
   /* ---------- mantenimiento preventivo según el horómetro ---------- */
   const PLAN_BASE = [
+    { tarea: 'Mantenimiento preventivo (recomendado por el proveedor)', cada_h: 50 },
     { tarea: 'Cambio de aceite y filtro de aceite', cada_h: 250 },
     { tarea: 'Filtro de combustible', cada_h: 500 },
     { tarea: 'Filtro de aire', cada_h: 500 },
@@ -12606,6 +12608,7 @@ html body.hunter-preauth.login-fail #mdz-fail-fx{ display:block; }
   function planOf(eq) {
     if (!S.cfg.mant || typeof S.cfg.mant !== 'object') S.cfg.mant = {};
     if (!Array.isArray(S.cfg.mant[eq])) S.cfg.mant[eq] = PLAN_BASE.map(x => ({ ...x, ultimo_h: null, ultimo_fecha: null }));
+    else if (!S.cfg.mant[eq].some(t => Number(t.cada_h) === 50)) S.cfg.mant[eq].unshift({ ...PLAN_BASE[0], ultimo_h: null, ultimo_fecha: null });   // v30
     return S.cfg.mant[eq];
   }
   function hwOf(list) {
@@ -15188,8 +15191,8 @@ body.theme-day .v27-fi { color:#0f172a; background:rgba(15,23,42,.03); border-co
     if (MV.ov.cov) load.forEach(s => { const c = s.t ? mixC(s.t / mx) : '#64748b'; L.circle([s.a[1], s.a[2]], { radius: R * 1000, color: c, weight: 1, opacity: .55, fillColor: c, fillOpacity: .045, interactive: false }).addTo(M.O.cov); });
     if (MV.ov.ant) {
       load.forEach(s => { const c = s.t ? mixC(s.t / mx) : '#64748b';
-        L.marker([s.a[1], s.a[2]], { icon: L.divIcon({ className: '', html: `<div class="v27-ant" style="--c:${c}">${TOWER}</div>`, iconSize: [30, 30], iconAnchor: [15, 15] }), zIndexOffset: 500 })
-          .bindTooltip(esc(antShort(s.a[0])), { permanent: true, direction: 'right', offset: [14, 0], className: 'v27-antlbl' })
+        L.marker([s.a[1], s.a[2]], { icon: L.divIcon({ className: '', html: `<div class="v30-ant${s.t ? ' hot' : ''}" style="--c:${c};--k:${(s.t / mx).toFixed(2)}"><i class="r"></i><i class="d"></i><i class="o"></i>${s.t ? `<b>${s.t}</b>` : ''}</div>`, iconSize: [26, 26], iconAnchor: [13, 13] }), zIndexOffset: 500 + s.t })
+          .bindTooltip(esc(antShort(s.a[0])), { permanent: true, direction: 'right', offset: [10, 0], className: 'v27-antlbl v30-antlbl' })
           .bindPopup(`<div class="v27-pop"><b>${esc(s.a[0])}</b><div class="v27-pg"><span>Radio</span><b>${R} km</b><span>Casos en radio</span><b>${s.t}</b><span>Abiertos</span><b>${s.o}</b><span>Con GPS</span><b>${s.g}</b><span>% recupero</span><b>${pct(s.t - s.o, s.t)}%</b><span>Zona principal</span><b>${esc((topN(s.z, 1)[0] || ['-'])[0])}</b></div></div>`).addTo(M.O.ant); });
       (M.focos || []).slice(0, 12).forEach(x => { let best = null, bd = 1e9; A.forEach(a => { const d = hav(x.c[0], x.c[1], a[1], a[2]); if (d < bd) { bd = d; best = a; } }); if (best) L.polyline([x.c, [best[1], best[2]]], { color: bd <= R ? '#38bdf8' : '#f87171', weight: 1.5, opacity: .75, dashArray: '2 6', interactive: true }).bindTooltip(`${esc(x.k)} → ${esc(antShort(best[0]))} · ${bd.toFixed(1)} km`, { sticky: true }).addTo(M.O.lines); });
       M.O.lines.addTo(M.m);
@@ -16183,6 +16186,7 @@ body.theme-day .v27-fi { color:#0f172a; background:rgba(15,23,42,.03); border-co
       headerFooter: { oddFooter: '&L&8HUNTER CORE · Indicadores estratégicos de recuperos&R&8Página &P de &N' }
     });
     const recData = await getRecuperos();
+    try { if (typeof window.__mdzV30GeSheet === 'function') await window.__mdzV30GeSheet(wb, { C, fill, font, thin, boxBorder, center, left, xd, p2, helpers }); } catch (e) { console.error('[v30] hoja grupo electrógeno', e); }
 
     /* ===== Hoja 2: Base de Datos ===== */
     const db = wb.addWorksheet('Base de Datos', {
@@ -16260,12 +16264,14 @@ body.theme-day .v27-fi { color:#0f172a; background:rgba(15,23,42,.03); border-co
     const today = new Date(last.getFullYear(), last.getMonth(), last.getDate());
     const start = new Date(today.getFullYear(), today.getMonth() - 11, 1);
     const end = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 23, 59, 59);
-    const P = all.filter(r => r.date >= start && r.date <= end).sort((a, b) => b.date - a.date);
+    const P12 = all.filter(r => r.date >= start && r.date <= end).sort((a, b) => b.date - a.date);
+    const startM = new Date(today.getFullYear(), today.getMonth(), 1);   // v30: indicadores solo del mes
+    const P = P12.filter(r => r.date >= startM);
     const recH = rs => median(rs.filter(r => r.recovered && r.trec).map(r => r.trec / 60));
     const months = [];
     for (let i = 0; i < 12; i++) {
       const d = new Date(start.getFullYear(), start.getMonth() + i, 1), e = new Date(d.getFullYear(), d.getMonth() + 1, 1);
-      const rs = P.filter(r => r.date >= d && r.date < e);
+      const rs = P12.filter(r => r.date >= d && r.date < e);
       const partial = i === 11 && new Date(today.getTime() + 864e5).getDate() !== 1;
       months.push({ d, partial, label: `${MES[d.getMonth()]} ${d.getFullYear()}${partial ? ' (parcial)' : ''}`, robos: rs.length, rec: rs.filter(r => r.recovered).length, med: recH(rs) });
     }
@@ -16283,20 +16289,21 @@ body.theme-day .v27-fi { color:#0f172a; background:rgba(15,23,42,.03); border-co
     const tot = P.length, rec = P.filter(r => r.recovered).length;
     const histRate = rate(all.filter(r => r.recovered).length, all.length);
     const open30 = P.filter(r => !r.recovered && (r.daysOpen || 0) > 30).length;
-    return { start, end, today, P, months, tech, zones, fr, brands, last30, prev30, tot, rec, rate: rate(rec, tot), histRate, medAll: recH(P), open30, techLabel, zoneOf, all };
+    const tot12 = P12.length, rec12 = P12.filter(r => r.recovered).length;
+    return { start: startM, start12: start, end, today, P, P12, months, tech, zones, fr, brands, last30, prev30, tot, rec, rate: rate(rec, tot), histRate, medAll: recH(P), open30, techLabel, zoneOf, all,
+      tot12, rec12, rate12: rate(rec12, tot12), med12: recH(P12), mesTxt: `${MES[startM.getMonth()]} ${startM.getFullYear()}` };
   }
 
   function conclusiones(A, disp) {
     const out = [];
-    const m3 = A.months.slice(-3).filter(m => m.robos), r3 = rate(m3.reduce((a, m) => a + m.rec, 0), m3.reduce((a, m) => a + m.robos, 0));
-    out.push(`Tasa de recupero de los últimos 12 meses: ${pctTxt(A.rate)} (${A.rec} de ${A.tot} vehículos). En los últimos 3 meses fue ${pctTxt(r3)} (${sign(r3 - A.rate)} pp frente al promedio del periodo).`);
+    out.push(`Tasa de recupero del mes (${A.mesTxt}): ${pctTxt(A.rate)} (${A.rec} de ${A.tot} vehículos). El promedio de los últimos 12 meses es ${pctTxt(A.rate12)} (${sign(A.rate - A.rate12)} pp del mes frente a ese promedio).`);
     if (A.prev30 || A.last30) {
       const v = A.prev30 ? A.last30 / A.prev30 - 1 : null;
       out.push(`Robos de los últimos 30 días: ${A.last30}${v === null ? '' : ` frente a ${A.prev30} de los 30 días previos (${v >= 0 ? '▲ +' : '▼ '}${(v * 100).toFixed(0)}%)`}. ${v !== null && v > 0.15 ? 'Tendencia al alza: conviene reforzar la vigilancia en los distritos foco.' : v !== null && v < -0.15 ? 'Tendencia a la baja respecto al mes previo.' : 'Volumen estable.'}`);
     }
     if (A.zones.length >= 3 && A.tot) {
       const t3 = A.zones.slice(0, 3), sh = t3.reduce((a, z) => a + z.robos, 0) / A.tot;
-      out.push(`Concentración: ${t3.map(z => z.z).join(', ')} suman el ${pctTxt(sh)} de los robos. Son los distritos prioritarios para cobertura de antenas y patrullaje.`);
+      out.push(`Concentración en el mes: ${t3.map(z => z.z).join(', ')} suman el ${pctTxt(sh)} de los robos. Son los distritos prioritarios para cobertura de antenas y patrullaje.`);
     }
     const zl = A.zones.filter(z => z.robos >= 5).sort((a, b) => rate(a.rec, a.robos) - rate(b.rec, b.robos))[0];
     if (zl) out.push(`Menor efectividad: ${zl.z} recupera solo el ${pctTxt(rate(zl.rec, zl.robos))} de sus ${zl.robos} robos. Se recomienda evaluar la cobertura de RF en esa zona.`);
@@ -16326,19 +16333,19 @@ body.theme-day .v27-fi { color:#0f172a; background:rgba(15,23,42,.03); border-co
       mergeStyle('B6:M6', R.err || 'Aún no hay casos de recuperos cargados. Sube el Excel STATUS DE RECUPERO en el módulo Recuperos y vuelve a exportar.', { font: font(C.y, 11, true), fill: fill(C.yBg), alignment: center, border: boxBorder(C.slate3) });
       return [];
     }
-    const A = analyzeRec(R.data), N = A.P.length, LAST = Math.max(2, N + 1);
+    const A = analyzeRec(R.data), N = A.P.length, LAST = Math.max(2, A.P12.length + 1);
     ttl(A.today);
     const dr = col => `${DT}!$${col}$2:$${col}$${LAST}`;
     const inP = `${dr('A')},">="&$C$5,${dr('A')},"<"&($F$5+1)`;
-    mergeStyle('B3:M3', `Fuente: Excel STATUS DE RECUPERO (consola)   |   Periodo: 12 meses hasta el último caso registrado (${p2(A.today.getDate())}/${p2(A.today.getMonth() + 1)}/${A.today.getFullYear()})   |   ${A.all.length.toLocaleString('es-PE')} casos registrados en total   |   Generado por HUNTER CORE`, { font: font(C.slate3, 10), fill: fill(C.slate8), alignment: left });
+    mergeStyle('B3:M3', `Fuente: Excel STATUS DE RECUPERO (consola)   |   Indicadores del mes: ${A.mesTxt} (01/${p2(A.today.getMonth() + 1)} al ${p2(A.today.getDate())}/${p2(A.today.getMonth() + 1)}/${A.today.getFullYear()}, último caso registrado) · evolución de 12 meses en la sección 1   |   ${A.all.length.toLocaleString('es-PE')} casos registrados en total   |   Generado por HUNTER CORE`, { font: font(C.slate3, 10), fill: fill(C.slate8), alignment: left });
 
     // Parámetros
     ws.getRow(5).height = 22;
     const lbl = (a, t) => cell(a, t, { font: font(C.slate5, 9, true), fill: fill(C.slate0), alignment: { horizontal: 'right', vertical: 'middle' }, border: boxBorder(C.slate2) });
     const par = (a, v, fmt, blue) => cell(a, v, { font: font(blue ? C.blue : C.navy, 10, true), fill: fill(blue ? C.blueBg : C.white), alignment: center, numFmt: fmt || 'General', border: boxBorder(C.slate3) });
-    lbl('B5', 'PERIODO DESDE:'); par('C5', xd(A.start), 'dd/mm/yyyy', true);
+    lbl('B5', 'MES DESDE:'); par('C5', xd(A.start), 'dd/mm/yyyy', true);
     lbl('D5', ''); lbl('E5', 'HASTA:'); par('F5', xd(A.today), 'dd/mm/yyyy', true);
-    lbl('G5', ''); lbl('H5', 'CASOS EN EL PERIODO:'); par('I5', { formula: `COUNTIFS(${inP})`, result: N }, '#,##0');
+    lbl('G5', ''); lbl('H5', 'CASOS DEL MES:'); par('I5', { formula: `COUNTIFS(${inP})`, result: N }, '#,##0');
     lbl('J5', ''); lbl('K5', 'TASA HISTÓRICA:'); par('L5', A.histRate, '0.0%');
     ws.getRow(6).height = 8;
 
@@ -16349,12 +16356,12 @@ body.theme-day .v27-fi { color:#0f172a; background:rgba(15,23,42,.03); border-co
     const R4 = 51;                         // franjas / marcas 51..55
     const v30 = A.prev30 ? A.last30 / A.prev30 - 1 : null;
     kpiCards([
-      ['B', 'C', 'ROBOS (ÚLTIMOS 12 MESES)', C.navy, { formula: `C${RT1}`, result: A.tot }, '#,##0', C.navy, C.white, `Promedio ${(A.tot / 12).toFixed(1)} por mes`],
-      ['D', 'E', 'VEHÍCULOS RECUPERADOS', C.g, { formula: `D${RT1}`, result: A.rec }, '#,##0', C.g, C.gBg, 'Estado recuperado en consola'],
-      ['F', 'G', 'TASA DE RECUPERO', C.blue, { formula: `F${RT1}`, result: A.rate }, '0.0%', C.blue, C.blueBg, `Histórico: ${pctTxt(A.histRate)}`],
+      ['B', 'C', `ROBOS DEL MES (${A.mesTxt})`, C.navy, { formula: `C${RT1 - 1}`, result: A.tot }, '#,##0', C.navy, C.white, `12 meses: ${A.tot12} (prom. ${(A.tot12 / 12).toFixed(1)}/mes)`],
+      ['D', 'E', 'RECUPERADOS DEL MES', C.g, { formula: `D${RT1 - 1}`, result: A.rec }, '#,##0', C.g, C.gBg, `12 meses: ${A.rec12} recuperados`],
+      ['F', 'G', 'TASA DE RECUPERO DEL MES', C.blue, { formula: `F${RT1 - 1}`, result: A.rate }, '0.0%', C.blue, C.blueBg, `12 meses: ${pctTxt(A.rate12)} · histórico ${pctTxt(A.histRate)}`],
       ['H', 'I', `ROBOS 30 DÍAS (AL ${p2(A.today.getDate())}/${p2(A.today.getMonth() + 1)})`, C.slate7, A.last30, '#,##0', C.navy, C.white, v30 === null ? 'Sin datos del periodo previo' : `vs 30 días previos: ${v30 >= 0 ? '▲ +' : '▼ '}${(v30 * 100).toFixed(0)}%`],
-      ['J', 'K', 'TIEMPO MEDIANO DE RECUPERO', C.y, A.medAll == null ? '-' : +(A.medAll).toFixed(1), '0.0" h"', C.y, C.yBg, 'Desde la denuncia'],
-      ['L', 'M', 'NO RECUPERADOS', C.r, { formula: `E${RT1}`, result: A.tot - A.rec }, '#,##0', C.r, C.rBg, `${A.open30} con más de 30 días abiertos`]
+      ['J', 'K', 'T. MEDIANO RECUPERO (MES)', C.y, A.medAll == null ? '-' : +(A.medAll).toFixed(1), '0.0" h"', C.y, C.yBg, 'Desde la denuncia'],
+      ['L', 'M', 'NO RECUPERADOS DEL MES', C.r, { formula: `E${RT1 - 1}`, result: A.tot - A.rec }, '#,##0', C.r, C.rBg, `${A.open30} con más de 30 días abiertos`]
     ]);
     ws.getRow(10).height = 10;
     const head = (row, cols) => { ws.getRow(row).height = 36; cols.forEach(([a, t]) => { if (a.includes(':')) mergeStyle(a, t, { font: font(C.white, 10, true), fill: fill(C.slate8), alignment: center, border: boxBorder(C.slate7) }); else cell(a, t, { font: font(C.white, 10, true), fill: fill(C.slate8), alignment: center, border: boxBorder(C.slate7) }); }); };
@@ -16380,12 +16387,12 @@ body.theme-day .v27-fi { color:#0f172a; background:rgba(15,23,42,.03); border-co
       const r = RT1, s = { font: font(C.navy, 10, true), fill: fill(C.slate2), alignment: center, border: { top: { style: 'medium', color: { argb: C.navy } }, bottom: { style: 'medium', color: { argb: C.navy } }, left: thin(C.slate3), right: thin(C.slate3) } };
       ws.getRow(r).height = 22;
       cell(`B${r}`, 'TOTAL 12 MESES', { ...s, alignment: left });
-      cell(`C${r}`, { formula: `SUM(C${R1}:C${RT1 - 1})`, result: A.tot }, { ...s, numFmt: '#,##0' });
-      cell(`D${r}`, { formula: `SUM(D${R1}:D${RT1 - 1})`, result: A.rec }, { ...s, numFmt: '#,##0' });
-      cell(`E${r}`, { formula: `SUM(E${R1}:E${RT1 - 1})`, result: A.tot - A.rec }, { ...s, numFmt: '#,##0' });
-      cell(`F${r}`, { formula: `IF(C${r}>0,D${r}/C${r},0)`, result: A.rate }, { ...s, numFmt: '0.0%' });
+      cell(`C${r}`, { formula: `SUM(C${R1}:C${RT1 - 1})`, result: A.tot12 }, { ...s, numFmt: '#,##0' });
+      cell(`D${r}`, { formula: `SUM(D${R1}:D${RT1 - 1})`, result: A.rec12 }, { ...s, numFmt: '#,##0' });
+      cell(`E${r}`, { formula: `SUM(E${R1}:E${RT1 - 1})`, result: A.tot12 - A.rec12 }, { ...s, numFmt: '#,##0' });
+      cell(`F${r}`, { formula: `IF(C${r}>0,D${r}/C${r},0)`, result: A.rate12 }, { ...s, numFmt: '0.0%' });
       cell(`G${r}`, '', s);
-      cell(`H${r}`, A.medAll == null ? '-' : +A.medAll.toFixed(1), { ...s, numFmt: '0.0' });
+      cell(`H${r}`, A.med12 == null ? '-' : +A.med12.toFixed(1), { ...s, numFmt: '0.0' });
     }
     ws.addConditionalFormatting({ ref: `F${R1}:F${RT1 - 1}`, rules: [{ type: 'dataBar', priority: 1, minLength: 0, maxLength: 100, gradient: true, cfvo: [{ type: 'num', value: 0 }, { type: 'num', value: 1 }], color: { argb: C.bar } }] });
     ws.addConditionalFormatting({ ref: `G${R1 + 1}:G${RT1 - 1}`, rules: [
@@ -16393,7 +16400,7 @@ body.theme-day .v27-fi { color:#0f172a; background:rgba(15,23,42,.03); border-co
       { type: 'cellIs', operator: 'lessThan', formulae: ['0'], priority: 3, style: { font: { color: { argb: C.g }, bold: true } } }] });
 
     // 2. Por tecnología
-    section(27, '2. EFECTIVIDAD DE RECUPERO POR TECNOLOGÍA DEL VEHÍCULO');
+    section(27, `2. EFECTIVIDAD DE RECUPERO POR TECNOLOGÍA DEL VEHÍCULO — ${A.mesTxt}`);
     head(28, [['B28', 'Tecnología'], ['C28', 'Robos'], ['D28', 'Recuperados'], ['E28', '% Recupero'], ['F28', 'Participación en robos'], ['G28', 'Tiempo mediano (h)']]);
     A.tech.forEach((t, i) => {
       const r = R2 + i, bg = i % 2 ? C.slate0 : C.white; ws.getRow(r).height = 26;
@@ -16418,7 +16425,7 @@ body.theme-day .v27-fi { color:#0f172a; background:rgba(15,23,42,.03); border-co
     // 3. Focos por distrito
     ws.getRow(35).addPageBreak();
     const medZ = median(A.zones.map(z => z.robos)) || 0;
-    section(36, '3. FOCOS DE ROBO: TOP 10 DISTRITOS Y NIVEL DE RIESGO');
+    section(36, `3. FOCOS DE ROBO DEL MES (${A.mesTxt}): TOP 10 DISTRITOS Y NIVEL DE RIESGO`);
     head(37, [['B37', 'Distrito'], ['C37', 'Robos'], ['D37', '% del total'], ['E37', 'Recuperados'], ['F37', '% Recupero'], ['G37', 'No recuperados'], ['H37', 'Abiertos > 30 días'], ['I37', 'Nivel de riesgo']]);
     for (let i = 0; i < 10; i++) {
       const z = A.zones[i], r = R3 + i, bg = i % 2 ? C.slate0 : C.white; ws.getRow(r).height = 20;
@@ -16439,8 +16446,8 @@ body.theme-day .v27-fi { color:#0f172a; background:rgba(15,23,42,.03); border-co
     // 4. Franja horaria + 5. Marcas
     ws.getRow(49).height = 22;
     const sec2 = (range, text) => mergeStyle(range, text, { font: font(C.navy, 11, true), fill: fill(C.slate0), alignment: left, border: { left: { style: 'thick', color: { argb: C.blue } }, bottom: thin(C.slate3) } });
-    sec2('B49:F49', '4. FRANJA HORARIA DE LOS ROBOS');
-    sec2('H49:M49', '5. MARCAS MÁS AFECTADAS');
+    sec2('B49:F49', `4. FRANJA HORARIA DE LOS ROBOS — ${A.mesTxt}`);
+    sec2('H49:M49', `5. MARCAS MÁS AFECTADAS — ${A.mesTxt}`);
     head(50, [['B50', 'Franja horaria'], ['C50', 'Robos'], ['D50', '% del total'], ['E50', 'Recuperados'], ['F50', '% Recupero'], ['H50:I50', 'Marca'], ['J50', 'Robos'], ['K50', '% del total'], ['L50', 'Recuperados'], ['M50', '% Recupero']]);
     const frMax = Math.max(...A.fr.slice(0, 4).map(f => f.robos));
     A.fr.forEach((f, i) => {
@@ -16485,7 +16492,7 @@ body.theme-day .v27-fi { color:#0f172a; background:rgba(15,23,42,.03); border-co
     const cols = [['Fecha', 12], ['Mes', 11], ['N° Op', 10], ['Distrito', 24], ['Tipo', 14], ['Marca', 16], ['Modelo', 18], ['Tecnología', 22], ['Dispositivo', 22], ['Modalidad', 18], ['Aseguradora', 18], ['Estado (consola)', 20], ['Recuperado', 12], ['Tiempo recupero (h)', 14], ['Días abierto', 11], ['Franja horaria', 20]];
     cols.forEach(([h, w], i) => { dt.getColumn(i + 1).width = w; const c = dt.getRow(1).getCell(i + 1); c.value = h; c.font = font(C.white, 10, true); c.fill = fill(C.navy); c.alignment = center; c.border = boxBorder(C.slate7); });
     dt.getRow(1).height = 30;
-    A.P.forEach((r, i) => {
+    A.P12.forEach((r, i) => {
       const row = dt.getRow(i + 2), bg = i % 2 ? C.slate0 : C.white;
       const vals = [xd(r.date), `${MES[r.date.getMonth()]} ${r.date.getFullYear()}`, r.op ?? '-', A.zoneOf(r), r.type || '-', r.brand || 'SIN DATO', r.model || '-', A.techLabel(r.cls), r.devRaw || '-', r.mod || '-', r.ins || '-', r.status || '-', r.recovered ? 'SI' : 'NO', r.recovered && r.trec ? +(r.trec / 60).toFixed(1) : '-', r.recovered ? '-' : (r.daysOpen ?? '-'), franja(r.hour)];
       vals.forEach((v, j) => {
@@ -16651,6 +16658,715 @@ body.theme-day .v27-fi { color:#0f172a; background:rgba(15,23,42,.03); border-co
     }
   };
   window.__mdzV29 = { buildWorkbook };
+})();
+</script>
+
+<!-- =====================================================================================
+     HUNTER CORE v30 · mejoras SOLO para el rol dev
+     1) Candado: Modo ver / Modo edición (por defecto Modo ver: nada se guarda ni se borra)
+     2) Selector de tema (estilo + color) en la barra superior
+     3) Búsqueda de puntos: renombrar títulos (ID, STATUS…) guardado en Supabase + PL y CP en la tarjeta
+     4) TRACKER / VUT: MODEM IP, MODEM NÚMERO e ICCID arriba en Parámetros
+     5) Analizador de tecnologías: cuántas tecnologías hay en cada punto fijo (por posición)
+     6) Analizador de precios: precio unitario S/ ⇄ US$ con tipo de cambio por proveedor
+     7) Tabla de disponibilidad: grupo electrógeno (último registro + mantenimiento cada 50 h)
+     8) Recuperos: antenas más pequeñas y llamativas (misma lógica)
+     ===================================================================================== -->
+<style id="hunter-v30-css">
+/* ---------- barra superior: candado y tema ---------- */
+.v30-hbtn{white-space:nowrap;display:inline-flex;align-items:center;gap:6px;padding:6px 12px;font-size:12px;font-weight:700;cursor:pointer;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:#e2e8f0;transition:background .15s,border-color .15s,box-shadow .15s}
+.v30-hbtn:hover{background:rgba(255,255,255,.1)}
+.v30-hbtn:focus-visible{outline:2px solid var(--accent,#38bdf8);outline-offset:2px}
+#v30-lock .v30-sw{position:relative;width:30px;height:16px;border-radius:9px;background:rgba(148,163,184,.35);transition:background .2s}
+#v30-lock .v30-sw::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#fff;transition:transform .2s}
+#v30-lock.edit{border-color:rgba(251,191,36,.75);background:rgba(251,191,36,.14);color:#fde68a;box-shadow:0 0 0 1px rgba(251,191,36,.25),0 0 18px rgba(251,191,36,.25)}
+#v30-lock.edit .v30-sw{background:#f59e0b}
+#v30-lock.edit .v30-sw::after{transform:translateX(14px)}
+html body:not(.hunter-preauth) #v30-lock .v30-sw,html body:not(.hunter-preauth) #v30-lock .v30-sw::after{border-radius:9px!important}
+html body:not(.hunter-preauth) #v30-lock .v30-sw::after{border-radius:50%!important}
+body.v30-edit .frame{box-shadow:inset 0 3px 0 #f59e0b,0 0 44px rgba(var(--sk,255,176,0),.18)!important}
+#v30-editbar{display:none;position:fixed;left:50%;top:6px;transform:translateX(-50%);z-index:9000;padding:3px 12px;font:800 10.5px/1.6 "JetBrains Mono",monospace;letter-spacing:.12em;color:#1c1300;background:#fbbf24;box-shadow:0 4px 14px rgba(0,0,0,.35);pointer-events:none}
+body.v30-edit #v30-editbar{display:block}
+/* Modo ver: se ocultan los controles que modifican datos */
+body.v30-ver :is(#btn-add-point-dev,#v26-cols-btn,#v30-labels-btn,.v26-addcol,#btn-delete-record),
+body.v30-ver #results-container :is(button[onclick^="openRecordEditor"],button[onclick^="addObservationInline"]),
+body.v30-ver :is(.v10-b[data-a="row"],.v10-b[data-a="col"],.v10-b[data-a="save"],button.x[data-a],[data-a="drow"],[data-a="up"],[data-a="down"]),
+body.v30-ver #tech-detail-container [data-edit]{display:none!important}
+html body.v30-ver:not(.hunter-preauth) input.v30-ro.v30-ro{cursor:default!important;border-color:transparent!important;border-bottom-color:rgba(255,255,255,.08)!important;background:transparent!important;box-shadow:none!important}
+html body.v30-ver:not(.hunter-preauth) input.v30-ro.v30-ro:focus{outline:none!important}
+
+/* ---------- popover de tema ---------- */
+#v30-theme-pop{position:fixed;z-index:9500;width:290px;padding:14px;background:rgba(8,11,20,.97);border:1px solid rgba(var(--sk,255,176,0),.45);box-shadow:0 18px 50px rgba(0,0,0,.55);color:#e2e8f0;display:none}
+#v30-theme-pop.on{display:block}
+#v30-theme-pop h4{font:800 10.5px "JetBrains Mono",monospace;letter-spacing:.14em;text-transform:uppercase;color:#94a3b8;margin:0 0 8px}
+#v30-theme-pop .seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:14px}
+#v30-theme-pop .seg button{padding:8px 6px;font-size:11.5px;font-weight:700;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.04);color:#cbd5e1;cursor:pointer;text-align:left}
+#v30-theme-pop .seg button small{display:block;font-weight:500;font-size:10px;color:#94a3b8;margin-top:2px}
+#v30-theme-pop .seg button.on{border-color:rgb(var(--sk,255,176,0));background:rgba(var(--sk,255,176,0),.16);color:#fff}
+#v30-theme-pop .sw{display:grid;grid-template-columns:repeat(5,1fr);gap:20px 10px;padding:0 4px}
+#v30-theme-pop .sw button{position:relative;aspect-ratio:1;border:2px solid transparent;cursor:pointer;background:var(--c);box-shadow:inset 0 0 0 2px rgba(0,0,0,.35)}
+html body:not(.hunter-preauth) #v30-theme-pop .sw button{border-radius:50%!important}
+#v30-theme-pop .sw button.on{border-color:#fff;box-shadow:0 0 0 2px var(--c),0 0 14px var(--c)}
+#v30-theme-pop .sw button span{position:absolute;left:50%;top:100%;transform:translateX(-50%);font-size:9px;color:#94a3b8;white-space:nowrap;margin-top:2px}
+#v30-theme-pop .ft{margin-top:22px;font-size:10.5px;color:#94a3b8}
+
+/* ---------- búsqueda: chips PL / CP + títulos renombrables ---------- */
+.v30-chip-pl,.v30-chip-cp{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;font:700 11px "JetBrains Mono",monospace;letter-spacing:.04em}
+.v30-chip-pl{color:#bae6fd;background:rgba(14,165,233,.14);border:1px solid rgba(56,189,248,.45)}
+.v30-chip-cp{color:#ddd6fe;background:rgba(139,92,246,.14);border:1px solid rgba(167,139,250,.45)}
+.v30-chip-pl em,.v30-chip-cp em{font-style:normal;font-size:9px;opacity:.7;font-family:inherit}
+.v30-modem{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:10px;background:linear-gradient(135deg,rgba(16,185,129,.12),rgba(14,165,233,.08));border:1px solid rgba(52,211,153,.4)}
+.v30-modem>p{grid-column:1/-1;margin:0;font:800 10px "JetBrains Mono",monospace;letter-spacing:.14em;color:#6ee7b7;text-transform:uppercase}
+.v30-modem .chip{background:rgba(0,0,0,.25)!important}
+.v30-modem .v30-iccid{grid-column:1/-1}
+@media (max-width:640px){.v30-modem{grid-template-columns:1fr}}
+#v30-labels{position:fixed;inset:0;z-index:9400;display:none;place-items:center;background:rgba(2,6,12,.6);backdrop-filter:blur(3px)}
+#v30-labels.on{display:grid}
+#v30-labels .bx{width:min(560px,94vw);max-height:84vh;overflow:auto;padding:18px;background:#0b111c;border:1px solid rgba(var(--sk,255,176,0),.45);color:#e2e8f0}
+#v30-labels h3{font-size:15px;font-weight:800;margin:0}
+#v30-labels p{font-size:11.5px;color:#94a3b8;margin:6px 0 12px}
+#v30-labels .rw{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) 28px;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+#v30-labels .rw code{font-size:11px;color:#94a3b8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#v30-labels .rw input{width:100%;padding:6px 8px;font-size:12px;background:rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.14);color:#fff}
+#v30-labels .rw input.chg{border-color:#fbbf24}
+#v30-labels .rw button{background:none;border:0;color:#94a3b8;cursor:pointer;font-size:13px}
+#v30-labels .act{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+
+/* ---------- analizador: tecnologías por punto ---------- */
+.v30-tp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.v30-tp{position:relative;padding:12px 12px 10px 58px;min-height:78px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.09);cursor:pointer;transition:border-color .15s,transform .15s}
+.v30-tp:hover{border-color:rgb(var(--sk,255,176,0));transform:translateY(-1px)}
+.v30-tp .n{position:absolute;left:10px;top:12px;width:38px;height:38px;display:grid;place-items:center;font:800 19px "JetBrains Mono",monospace;color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent);border:1px solid var(--c)}
+.v30-tp .n small{position:absolute;bottom:-15px;font-size:8.5px;letter-spacing:.08em;color:#94a3b8;font-weight:700}
+.v30-tp b{display:block;font-size:12.5px;color:#fff;line-height:1.25;word-break:break-word}
+.v30-tp .ts{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.v30-tp .ts span{font:700 9.5px "JetBrains Mono",monospace;padding:2px 6px;color:#e2e8f0;background:color-mix(in srgb,var(--t) 22%,transparent);border:1px solid color-mix(in srgb,var(--t) 60%,transparent)}
+.v30-tp .ts span i{font-style:normal;opacity:.7;margin-left:3px}
+.v30-tp .co{font-size:10px;color:#64748b;margin-top:5px}
+.v30-tp-f{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.v30-tp-f button{padding:5px 10px;font-size:11px;font-weight:700;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.04);color:#cbd5e1;cursor:pointer}
+.v30-tp-f button.on{background:rgb(var(--sk,255,176,0));color:#06121f;border-color:transparent}
+.v30-tp-f input{flex:1;min-width:160px;padding:6px 10px;font-size:12px;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.12);color:#fff}
+.v30-tp-dist{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.v30-tp-dist div{padding:10px;border:1px solid rgba(255,255,255,.09);background:rgba(255,255,255,.03)}
+.v30-tp-dist b{display:block;font:800 20px "JetBrains Mono",monospace;color:var(--c)}
+.v30-tp-dist span{font-size:10.5px;color:#94a3b8}
+.v30-tp-dist i{display:block;height:4px;margin-top:6px;background:var(--c);width:var(--w)}
+.v30-tp-det{margin-top:8px;padding-top:8px;border-top:1px dashed rgba(255,255,255,.12);font-size:11px;color:#cbd5e1;display:none}
+.v30-tp.open .v30-tp-det{display:block}
+.v30-tp-det table{width:100%;border-collapse:collapse}
+.v30-tp-det td{padding:2px 4px;border-bottom:1px solid rgba(255,255,255,.05)}
+
+/* ---------- precios: conversión ---------- */
+.v30-fx{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:2px 0 10px;padding:8px 10px;font-size:11.5px;color:#cbd5e1;background:rgba(14,165,233,.08);border:1px solid rgba(56,189,248,.3)}
+.v30-fx input{width:80px;padding:4px 6px;font-size:12px;background:rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.18);color:#fff}
+.v30-fx b{color:#7dd3fc}
+#v10-cost-tec td.v30-auto input{color:#7dd3fc!important;font-style:italic}
+
+/* ---------- disponibilidad: grupo electrógeno ---------- */
+#v30-ge .ge-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+#v30-ge .ge-k{padding:10px 12px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.09)}
+#v30-ge .ge-k span{display:block;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#94a3b8}
+#v30-ge .ge-k b{display:block;font:800 18px "JetBrains Mono",monospace;color:#fff;margin-top:3px}
+#v30-ge .ge-k small{font-size:10.5px;color:#94a3b8}
+#v30-ge .ge-k.ok b{color:#4ade80}#v30-ge .ge-k.warn b{color:#fbbf24}#v30-ge .ge-k.bad b{color:#f87171}
+#v30-ge .ge-bar{position:relative;height:12px;margin-top:8px;background:rgba(255,255,255,.07);overflow:hidden}
+#v30-ge .ge-bar i{position:absolute;inset:0 auto 0 0;width:var(--w);background:linear-gradient(90deg,#22c55e,#eab308 70%,#ef4444)}
+#v30-ge .ge-bar em{position:absolute;inset:0;display:grid;place-items:center;font:700 9.5px "JetBrains Mono",monospace;font-style:normal;color:#fff;text-shadow:0 1px 2px #000}
+#v30-ge .ge-last{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;font:800 10px "JetBrains Mono",monospace;letter-spacing:.1em;color:#06121f;background:#38bdf8}
+
+/* ---------- recuperos: antenas nuevas (baliza compacta) ---------- */
+.v30-ant{position:relative;width:26px;height:26px;display:grid;place-items:center;--s:calc(12px + 8px * var(--k,0))}
+.v30-ant .r{position:absolute;width:calc(var(--s) + 10px);height:calc(var(--s) + 10px);border-radius:50%;background:conic-gradient(from -90deg,var(--c) calc(var(--k,0) * 360deg),rgba(148,163,184,.25) 0);-webkit-mask:radial-gradient(circle,transparent 58%,#000 60%);mask:radial-gradient(circle,transparent 58%,#000 60%);opacity:.95}
+.v30-ant .d{position:absolute;width:var(--s);height:var(--s);transform:rotate(45deg);background:linear-gradient(135deg,#fff 0 18%,var(--c) 19% 100%);border:1.5px solid #0b1220;box-shadow:0 0 0 1px var(--c),0 0 12px color-mix(in srgb,var(--c) 75%,transparent),0 3px 8px rgba(0,0,0,.5)}
+.v30-ant .o{position:absolute;width:5px;height:5px;border-radius:50%;background:#0b1220;box-shadow:0 0 0 1.5px #fff}
+.v30-ant b{position:absolute;top:-9px;right:-12px;min-width:16px;height:15px;padding:0 4px;display:grid;place-items:center;font:800 9px/1 "JetBrains Mono",monospace;color:#fff;background:#0b1220;border:1px solid var(--c);border-radius:8px;box-shadow:0 2px 6px rgba(0,0,0,.5)}
+.v30-ant:not(.hot) .d{background:linear-gradient(135deg,#e2e8f0 0 18%,#64748b 19% 100%);box-shadow:0 0 0 1px #64748b,0 2px 6px rgba(0,0,0,.45)}
+.v30-ant:hover .d{transform:rotate(45deg) scale(1.25)}
+.v30-ant .d{transition:transform .15s}
+.leaflet-tooltip.v30-antlbl{padding:1px 6px!important;font:700 9.5px "JetBrains Mono",monospace!important;color:#e2e8f0!important;background:rgba(8,11,20,.82)!important;border:1px solid rgba(255,255,255,.14)!important;box-shadow:none!important;opacity:0!important;transition:opacity .2s}
+.leaflet-tooltip.v30-antlbl::before{display:none!important}
+.v27-z12 .leaflet-tooltip.v30-antlbl{opacity:1!important}
+.v27-lant{background:none!important;border:0!important;width:12px!important;height:12px!important;transform:rotate(45deg);background:linear-gradient(135deg,#fff 0 18%,#f59e0b 19%)!important;box-shadow:0 0 0 1px #f59e0b,0 0 8px #f59e0b!important;border-radius:0!important}
+body.theme-day .v30-ant .o{background:#fff;box-shadow:0 0 0 1.5px #0b1220}
+@media (prefers-reduced-motion:reduce){.v30-tp,.v30-ant .d{transition:none}}
+</style>
+
+<script id="hunter-v30-js">
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const esc = v => (typeof escapeHtml === 'function' ? escapeHtml(v == null ? '' : String(v)) : String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
+  const toast = m => { try { showToast(m); } catch (e) {} };
+  const sb = () => (typeof hunterSbClient !== 'undefined' ? hunterSbClient : null);
+  const logged = () => !!(typeof hunterSession !== 'undefined' && hunterSession) && !document.body.classList.contains('hunter-preauth');
+  const isDev = () => typeof isDevRole === 'function' && isDevRole();
+  const devOn = () => logged() && isDev();
+  const rows = () => (typeof excelData !== 'undefined' && Array.isArray(excelData) ? excelData : []);
+  const nz = v => v != null && String(v).trim() !== '';
+  const header = document.querySelector('.frame header > .flex.items-center.gap-2.flex-wrap');
+
+  /* =====================================================================
+     1) CANDADO · MODO VER / MODO EDICIÓN (solo dev)
+     ===================================================================== */
+  let editMode = false, lastAct = Date.now();
+  const AUTO_LOCK_MIN = 15;
+  const locked = () => isDev() && !editMode;
+  window.__mdzV30 = { locked, get editMode() { return editMode; } };
+
+  const lockBtn = document.createElement('button');
+  lockBtn.type = 'button'; lockBtn.id = 'v30-lock'; lockBtn.className = 'v30-hbtn ui-hidden';
+  lockBtn.setAttribute('aria-pressed', 'false');
+  const editBar = document.createElement('div'); editBar.id = 'v30-editbar'; editBar.textContent = '✎ MODO EDICIÓN ACTIVO'; document.body.appendChild(editBar);
+  function paintLock() {
+    lockBtn.classList.toggle('edit', editMode);
+    lockBtn.setAttribute('aria-pressed', editMode ? 'true' : 'false');
+    lockBtn.title = editMode ? 'Estás editando: los cambios se guardan en Supabase. Pulsa para volver a Modo ver.' : 'Modo ver: nada se puede modificar ni borrar. Pulsa para activar la edición.';
+    lockBtn.innerHTML = `<i class="fa-solid ${editMode ? 'fa-lock-open' : 'fa-lock'}"></i><span>${editMode ? 'Modo edición' : 'Modo ver'}</span><span class="v30-sw" aria-hidden="true"></span>`;
+    document.body.classList.toggle('v30-ver', devOn() && !editMode);
+    document.body.classList.toggle('v30-edit', devOn() && editMode);
+    lockDom();
+  }
+  function setEdit(on, silent) {
+    if (on === editMode) return;
+    editMode = !!on; lastAct = Date.now(); paintLock();
+    if (!silent) toast(editMode ? 'Modo edición: los cambios se guardarán' : 'Modo ver: edición bloqueada');
+    try { if (!$('view-filter').classList.contains('ui-hidden') && typeof executeSearch === 'function') executeSearch(true); } catch (e) {}
+    try { if (!$('view-price').classList.contains('ui-hidden')) fxDecorate(); } catch (e) {}
+  }
+  lockBtn.addEventListener('click', () => setEdit(!editMode));
+  ['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, () => { lastAct = Date.now(); }, { passive: true, capture: true }));
+  setInterval(() => { if (editMode && Date.now() - lastAct > AUTO_LOCK_MIN * 60e3) { setEdit(false, true); toast(`Modo ver activado automáticamente (${AUTO_LOCK_MIN} min sin actividad)`); } }, 30e3);
+
+  // Campos editables → solo lectura en Modo ver
+  const RO_SEL = '.inline-dev-input, .v10-t td input[data-i], #v30-labels .rw input';
+  function lockDom(root) {
+    const on = devOn() && !editMode;
+    (root || document).querySelectorAll(RO_SEL).forEach(el => {
+      if (el.closest('#v30-labels')) return;
+      if (on) { if (el.dataset.v30ro) return; if (!el.readOnly) el.readOnly = true; el.dataset.v30ro = '1'; el.classList.add('v30-ro'); el.tabIndex = -1; }
+      else if (el.dataset.v30ro) { el.readOnly = false; delete el.dataset.v30ro; el.classList.remove('v30-ro'); el.removeAttribute('tabindex'); }
+    });
+  }
+  let roT = 0;
+  new MutationObserver(() => { if (!devOn() || editMode) return; clearTimeout(roT); roT = setTimeout(() => lockDom(), 30); })
+    .observe(document.body, { childList: true, subtree: true });
+
+  // Funciones del núcleo que modifican datos: bloqueadas en Modo ver
+  const blockMsg = () => toast('🔒 Modo ver: pulsa «Modo ver» (arriba) para activar la edición');
+  ['openRecordEditor', 'openAddRecordModal', 'saveRecordChanges', 'deleteCurrentRecord', 'updateCardFieldInline', 'addObservationInline'].forEach(fn => {
+    const orig = window[fn]; if (typeof orig !== 'function') return;
+    window[fn] = function () { if (locked()) { blockMsg(); try { if (fn === 'updateCardFieldInline') executeSearch(true); } catch (e) {} return; } return orig.apply(this, arguments); };
+  });
+  const _confirm = window.confirm.bind(window);
+  window.confirm = function (m) { if (locked() && logged()) { blockMsg(); return false; } return _confirm(m); };
+
+  // Última barrera: en Modo ver Supabase no recibe escrituras (borrar nunca; guardar solo cargas de archivos)
+  const ALLOW = new Set(['rafi_consultas', 'noc_ultimo', 'noc_historial', 'mdz_recuperos', 'mdz_recuperos_cargas']);
+  let lastBlk = 0;
+  function blockedQuery(what) {
+    if (Date.now() - lastBlk > 2500) { lastBlk = Date.now(); blockMsg(); }
+    console.info('[v30] escritura bloqueada en Modo ver:', what);
+    const res = { data: null, error: { message: 'Modo ver activo: activa el Modo edición para guardar cambios.', code: 'MDZ_MODO_VER' }, count: null, status: 423 };
+    const q = new Proxy(function () {}, {
+      get(_, p) { if (p === 'then') return (ok, ko) => Promise.resolve(res).then(ok, ko); if (p === 'catch') return f => Promise.resolve(res); if (p === 'finally') return f => Promise.resolve(res).finally(f); return () => q; },
+      apply() { return q; }
+    });
+    return q;
+  }
+  const C0 = sb();
+  if (C0 && !C0.__v30) {
+    C0.__v30 = true;
+    const realFrom = C0.from.bind(C0);
+    C0.from = function (t) {
+      const q = realFrom(t);
+      return new Proxy(q, { get(o, p) {
+        if (locked() && ['insert', 'update', 'upsert', 'delete'].includes(p) && (p === 'delete' || !ALLOW.has(t))) return () => blockedQuery(t + '.' + p);
+        const v = o[p]; return typeof v === 'function' ? v.bind(o) : v;
+      } });
+    };
+    try {
+      const st = C0.storage, realS = st.from.bind(st);
+      st.from = function (b) {
+        const api = realS(b);
+        return new Proxy(api, { get(o, p) {
+          if (locked() && ['remove', 'move', 'update', 'copy'].includes(p)) return async () => { blockedQuery('storage.' + p); return { data: null, error: { message: 'Modo ver activo' } }; };
+          const v = o[p]; return typeof v === 'function' ? v.bind(o) : v;
+        } });
+      };
+    } catch (e) {}
+  }
+
+  /* =====================================================================
+     2) TEMA (estilo + color) · solo dev
+     ===================================================================== */
+  const SK = {
+    amber: { n: 'Ámbar', hex: '#ffb000', rgb: '255,176,0', b: '255,60,60', t: '#02060c' },
+    crimson: { n: 'Carmesí', hex: '#ff2a4e', rgb: '255,42,78', b: '255,112,74', t: '#fff' },
+    cyan: { n: 'Cian', hex: '#00e5ff', rgb: '0,229,255', b: '255,43,214', t: '#02060c' },
+    magenta: { n: 'Magenta', hex: '#ff2bd6', rgb: '255,43,214', b: '0,229,255', t: '#fff' },
+    lime: { n: 'Ácido', hex: '#a6ff00', rgb: '166,255,0', b: '0,229,255', t: '#02060c' },
+    violet: { n: 'Violeta', hex: '#9d6bff', rgb: '157,107,255', b: '0,229,255', t: '#fff' },
+    ocean: { n: 'Océano', hex: '#38bdf8', rgb: '56,189,248', b: '14,90,138', t: '#02060c' },
+    emerald: { n: 'Esmeralda', hex: '#34d399', rgb: '52,211,153', b: '6,95,70', t: '#02060c' },
+    sakura: { n: 'Sakura', hex: '#f9a8d4', rgb: '249,168,212', b: '192,132,252', t: '#02060c' },
+    ice: { n: 'Glaciar', hex: '#e0f2fe', rgb: '224,242,254', b: '147,197,253', t: '#02060c' }
+  };
+  const TKEY = 'mdz_v30_tema';
+  const getT = () => { try { const t = JSON.parse(localStorage.getItem(TKEY) || 'null'); return t && SK[t.color] ? t : { estilo: 'futurista', color: 'amber' }; } catch (e) { return { estilo: 'futurista', color: 'amber' }; } };
+  const setT = t => { try { localStorage.setItem(TKEY, JSON.stringify(t)); } catch (e) {} };
+  function applyTheme(notify) {
+    if (!devOn()) return;
+    const t = getT(), S = SK[t.color], st = document.body.style, b = document.body;
+    st.setProperty('--sk', S.rgb); st.setProperty('--sk2', S.b); st.setProperty('--skt', S.t);
+    b.classList.toggle('tema-ejecutivo', t.estilo === 'ejecutivo');
+    b.classList.toggle('tema-futurista', t.estilo !== 'ejecutivo');
+    if (notify) {
+      try { if (!$('view-tech').classList.contains('ui-hidden') && rows().length) renderTech(); } catch (e) {}
+      try { if (!$('view-noc').classList.contains('ui-hidden')) nocRecalculate(); } catch (e) {}
+    }
+    paintPop();
+  }
+  const themeBtn = document.createElement('button');
+  themeBtn.type = 'button'; themeBtn.id = 'v30-theme'; themeBtn.className = 'v30-hbtn ui-hidden';
+  themeBtn.innerHTML = '<i class="fa-solid fa-palette" style="color:var(--accent)"></i><span>Tema</span>';
+  themeBtn.setAttribute('aria-haspopup', 'dialog'); themeBtn.setAttribute('aria-expanded', 'false');
+  const pop = document.createElement('div'); pop.id = 'v30-theme-pop'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', 'Tema del tablero');
+  document.body.appendChild(pop);
+  function paintPop() {
+    const t = getT();
+    pop.innerHTML = `<h4>Estilo</h4><div class="seg">
+        <button type="button" data-e="futurista" class="${t.estilo !== 'ejecutivo' ? 'on' : ''}">Cyberpunk<small>Vidrio, neón y esquinas cortadas</small></button>
+        <button type="button" data-e="ejecutivo" class="${t.estilo === 'ejecutivo' ? 'on' : ''}">Ejecutivo<small>Oscuro, sobrio y limpio</small></button></div>
+      <h4>Color de acento</h4><div class="sw">${Object.entries(SK).map(([k, s]) => `<button type="button" data-c="${k}" style="--c:${s.hex}" class="${t.color === k ? 'on' : ''}" aria-label="${s.n}" aria-pressed="${t.color === k}"><span>${s.n}</span></button>`).join('')}</div>
+      <p class="ft">Se recuerda en este equipo. Solo cambia tu vista (dev); los demás usuarios no ven el cambio.</p>`;
+  }
+  function placePop() { const r = themeBtn.getBoundingClientRect(); pop.style.top = (r.bottom + 8) + 'px'; pop.style.left = Math.max(8, Math.min(window.innerWidth - 300, r.right - 290)) + 'px'; }
+  themeBtn.addEventListener('click', e => { e.stopPropagation(); const on = !pop.classList.contains('on'); paintPop(); placePop(); pop.classList.toggle('on', on); themeBtn.setAttribute('aria-expanded', on ? 'true' : 'false'); });
+  pop.addEventListener('click', e => {
+    e.stopPropagation();
+    const b = e.target.closest('button'); if (!b) return;
+    const t = getT();
+    if (b.dataset.e) t.estilo = b.dataset.e;
+    if (b.dataset.c) t.color = b.dataset.c;
+    setT(t); applyTheme(true);
+    toast(b.dataset.c ? 'Color: ' + SK[t.color].n : 'Estilo: ' + (t.estilo === 'ejecutivo' ? 'Ejecutivo' : 'Cyberpunk'));
+  });
+  document.addEventListener('click', () => { if (pop.classList.contains('on')) { pop.classList.remove('on'); themeBtn.setAttribute('aria-expanded', 'false'); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && pop.classList.contains('on')) { pop.classList.remove('on'); themeBtn.focus(); } });
+  window.addEventListener('resize', () => { if (pop.classList.contains('on')) placePop(); });
+  // el botón del riel también recorre los colores (y se recuerda)
+  const _toggleAccent = window.toggleAccent;
+  window.toggleAccent = function () {
+    if (!devOn()) return _toggleAccent && _toggleAccent.apply(this, arguments);
+    const ks = Object.keys(SK), t = getT(); t.color = ks[(ks.indexOf(t.color) + 1) % ks.length]; setT(t); applyTheme(true); toast('Color: ' + SK[t.color].n);
+  };
+  const _applyThemeCore = window.mdzApplyTheme;
+  if (typeof _applyThemeCore === 'function') window.mdzApplyTheme = function () { const r = _applyThemeCore.apply(this, arguments); setTimeout(() => applyTheme(false), 0); return r; };
+
+  if (header) { const sync = header.querySelector('button[onclick="syncFromSupabaseNow()"]'); (sync || header.firstChild) ? header.insertBefore(themeBtn, sync || header.firstChild) : header.appendChild(themeBtn); header.insertBefore(lockBtn, themeBtn); }
+
+  /* =====================================================================
+     3) BÚSQUEDA DE PUNTOS · títulos renombrables (Supabase) + PL / CP
+     ===================================================================== */
+  const LBL_MOD = 'puntos_etiquetas';
+  const BASE_LABELS = Object.assign({}, typeof MDZ_LABELS !== 'undefined' ? MDZ_LABELS : {});
+  let customLabels = {};
+  function applyLabels() {
+    if (typeof MDZ_LABELS === 'undefined') return;
+    Object.keys(MDZ_LABELS).forEach(k => { delete MDZ_LABELS[k]; });
+    Object.assign(MDZ_LABELS, BASE_LABELS, customLabels);
+  }
+  async function labelsLoad() {
+    try { const d = window.__mdzTl && await window.__mdzTl.load(LBL_MOD); customLabels = {}; (d ? d.filas : []).forEach(f => { const k = String(f[0] || '').trim().toUpperCase(), v = String(f[1] || '').replace(/[<>"'`]/g, '').trim().slice(0, 50); if (k && v) customLabels[k] = v; }); } catch (e) {}
+    applyLabels();
+  }
+  async function labelsSave(obj) {
+    const filas = Object.entries(obj).map(([k, v]) => [k, v]);
+    const ok = window.__mdzTl && await window.__mdzTl.save(LBL_MOD, { columnas: ['COLUMNA', 'NOMBRE VISIBLE'], filas });
+    if (ok) { customLabels = obj; applyLabels(); }
+    return ok;
+  }
+  const ICCID = 'ICCID';
+  const _hdrs = window.mdzHeaders;
+  if (typeof _hdrs === 'function') window.mdzHeaders = function () { const h = _hdrs.apply(this, arguments); if (!h.includes(ICCID)) { const i = h.indexOf('MODEM SIM'); h.splice(i >= 0 ? i + 1 : h.length, 0, ICCID); } return h; };
+
+  const lblModal = document.createElement('div'); lblModal.id = 'v30-labels'; lblModal.setAttribute('role', 'dialog'); lblModal.setAttribute('aria-label', 'Renombrar títulos');
+  document.body.appendChild(lblModal);
+  function lblDraw() {
+    const H = (typeof mdzHeaders === 'function' ? mdzHeaders() : []).filter(k => k !== 'PUNTOS');
+    lblModal.innerHTML = `<div class="bx"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><h3>Renombrar títulos de la base de puntos</h3><button type="button" class="v30-hbtn" data-l="x" aria-label="Cerrar">✕</button></div>
+      <p>Escribe el nombre que quieres ver (ej. <b>ID → PL</b>, <b>STATUS → ESTADO DEL PUNTO</b>). Se guarda en Supabase y se aplica en las fichas, en “Editar” y en “Agregar punto”. Los datos no cambian: solo el título visible. Deja vacío para volver al original.</p>
+      ${H.map(k => { const cur = customLabels[k] || ''; return `<div class="rw"><code title="${esc(k)}">${esc(k)}</code><input data-k="${esc(k)}" value="${esc(cur)}" placeholder="${esc(BASE_LABELS[k] || k)}" maxlength="50" aria-label="Nuevo nombre para ${esc(k)}"><button type="button" data-l="clr" data-k="${esc(k)}" title="Volver al original">↺</button></div>`; }).join('')}
+      <div class="act"><button type="button" class="v30-hbtn" data-l="x">Cancelar</button><button type="button" class="v30-hbtn" data-l="save" style="background:rgb(var(--sk,255,176,0));color:#06121f;border-color:transparent">Guardar en Supabase</button></div></div>`;
+  }
+  lblModal.addEventListener('input', e => { const i = e.target.closest('input[data-k]'); if (i) i.classList.toggle('chg', (i.value.trim() || '') !== (customLabels[i.dataset.k] || '')); });
+  lblModal.addEventListener('click', async e => {
+    if (e.target === lblModal) { lblModal.classList.remove('on'); return; }
+    const b = e.target.closest('[data-l]'); if (!b) return;
+    if (b.dataset.l === 'x') { lblModal.classList.remove('on'); return; }
+    if (b.dataset.l === 'clr') { const i = lblModal.querySelector(`input[data-k="${CSS.escape(b.dataset.k)}"]`); if (i) { i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); } return; }
+    if (b.dataset.l === 'save') {
+      if (locked()) { blockMsg(); return; }
+      const obj = {};
+      lblModal.querySelectorAll('input[data-k]').forEach(i => { const v = i.value.replace(/[<>"'`]/g, '').trim().replace(/\s+/g, ' ').slice(0, 50); if (v && v.toUpperCase() !== i.dataset.k) obj[i.dataset.k] = v; });
+      b.disabled = true;
+      const ok = await labelsSave(obj);
+      b.disabled = false;
+      if (ok) { lblModal.classList.remove('on'); toast('Títulos guardados'); try { executeSearch(true); } catch (e2) {} }
+    }
+  });
+  lblModal.addEventListener('keydown', e => { if (e.key === 'Escape') lblModal.classList.remove('on'); });
+  const lblBtn = document.createElement('button'); lblBtn.type = 'button'; lblBtn.id = 'v30-labels-btn';
+  lblBtn.className = 'ui-hidden px-3 py-1 rounded-lg text-xs font-semibold bg-white/5 text-slate-200 border border-white/15 hover:bg-white/10 transition cursor-pointer';
+  lblBtn.innerHTML = '<i class="fa-solid fa-i-cursor mr-1"></i>Títulos';
+  lblBtn.title = 'Renombrar ID, STATUS y demás títulos';
+  lblBtn.addEventListener('click', () => { if (locked()) { blockMsg(); return; } lblDraw(); lblModal.classList.add('on'); setTimeout(() => { const i = lblModal.querySelector('input'); if (i) i.focus(); }, 30); });
+  { const ab = $('btn-add-point-dev'), cb = $('v26-cols-btn'); (cb || ab) && (cb || ab).before(lblBtn); }
+
+  // PL / CP en la tarjeta (DETEKTOR, REPOTENCIADO, REPOTENCIADO EVAL, HYBRID)
+  const PLCP_RE = /DETEKTOR|REPOTENCIADO|HYBRID/;
+  const TRK_RE = /TRACKER|VUT/;
+  const techOf = r => { try { return getRowTech(r); } catch (e) { return String(r.TECNOLOGIA || '').toUpperCase(); } };
+  const _rr = window.renderResults;
+  if (typeof _rr === 'function') window.renderResults = function (items) {
+    const out = _rr.apply(this, arguments);
+    try {
+      if (devOn() && Array.isArray(items)) items.forEach(({ row }, idx) => {
+        const card = $('card-item-' + idx); if (!card || !row) return;
+        const tec = techOf(row); if (!PLCP_RE.test(tec)) return;
+        const chips = card.querySelector('.flex.flex-wrap.gap-1\\.5.mt-2'); if (!chips || chips.querySelector('.v30-chip-pl')) return;
+        const pl = String(row.ID ?? '').trim(), cp = String(row.CP ?? '').trim();
+        const lPL = (MDZ_LABELS && MDZ_LABELS.ID) || 'PL', lCP = (MDZ_LABELS && MDZ_LABELS.CP) || 'CP';
+        chips.insertAdjacentHTML('beforeend', `<span class="v30-chip-pl" title="${esc(lPL)}"><em>${esc(lPL === 'ID' ? 'PL' : lPL)}</em>${esc(pl || '—')}</span><span class="v30-chip-cp" title="${esc(lCP)}"><em>${esc(lCP)}</em>${esc(cp || '—')}</span>`);
+      });
+    } catch (e) { console.warn('[v30] chips', e); }
+    lockDom();
+    return out;
+  };
+
+  /* =====================================================================
+     4) PARÁMETROS · TRACKER / VUT: MODEM IP, MODEM NÚMERO e ICCID arriba
+     ===================================================================== */
+  const _rad = window.renderAdditionalData;
+  if (typeof _rad === 'function') window.renderAdditionalData = function (row, excluded, realIdx) {
+    const tec = techOf(row || {});
+    if (!devOn() || !TRK_RE.test(tec)) return _rad.apply(this, arguments);
+    const word = /VUT/.test(tec) && !/TRACKER/.test(tec) ? 'VUT' : (/TRACKER/.test(tec) && !/VUT/.test(tec) ? 'TRACKER' : 'TRACKER / VUT');
+    const KEYS = ['MODEM IP', 'MODEM NUMERO', ICCID];
+    const ed = !locked();
+    const box = KEYS.map(k => {
+      const v = row[k] ?? '', lab = (MDZ_LABELS && MDZ_LABELS[k]) ? MDZ_LABELS[k] : `${k === 'MODEM NUMERO' ? 'MODEM NÚMERO' : k} ${word}`;
+      const safe = k.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+      const f = ed ? `<input type="text" value="${esc(v)}" onchange="updateCardFieldInline(${realIdx}, '${esc(safe)}', this.value, false)" class="inline-dev-input text-sm font-bold mt-1 mono" placeholder="${k === ICCID ? 'Ej. 8951…' : ''}">`
+        : `<p class="text-sm font-bold text-white break-words mt-0.5 mono">${nz(v) ? esc(v) : '—'}</p>`;
+      return `<div class="chip px-2.5 py-2${k === ICCID ? ' v30-iccid' : ''}"><p class="text-[9px] font-bold uppercase text-emerald-300 truncate" title="${esc(lab)}">${esc(lab)}</p>${f}</div>`;
+    }).join('');
+    const ex = (excluded || []).concat(KEYS);
+    const rest = _rad.call(this, row, ex, realIdx);
+    return `<div class="v30-modem"><p><i class="fa-solid fa-sim-card mr-1"></i>Módem ${esc(word)} · búsqueda rápida</p>${box}</div>` + rest;
+  };
+
+  /* =====================================================================
+     5) ANALIZADOR DE TECNOLOGÍAS · tecnologías por punto fijo (por posición)
+     ===================================================================== */
+  const hav = (a, b, c, d) => { const R = 6371, x = (c - a) * Math.PI / 180, y = (d - b) * Math.PI / 180, s = Math.sin(x / 2) ** 2 + Math.cos(a * Math.PI / 180) * Math.cos(c * Math.PI / 180) * Math.sin(y / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(s)); };
+  const baseName = p => String(p || '').replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim().toUpperCase();
+  const TCOL = t => { let h = 0; for (const ch of t) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return `hsl(${h % 360},80%,62%)`; };
+  const CNT_C = n => n >= 4 ? '#f472b6' : n === 3 ? '#a78bfa' : n === 2 ? '#38bdf8' : '#94a3b8';
+  function techPorPunto() {
+    const G = [];
+    rows().forEach((r, ri) => {
+      let i; try { i = info(r); } catch (e) { return; }
+      if (i.movil || /LABORATORIO|RASTREO/.test(i.tec) || !nz(i.punto)) return;
+      const bn = baseName(i.punto);
+      let g = null;
+      if (i.ok) g = G.find(x => x.ok && hav(x.lat, x.lon, i.lat, i.lon) <= 0.06) || null;
+      if (!g) g = G.find(x => x.bn === bn) || null;
+      if (!g) { g = { bn, nombre: bn || String(i.punto), ok: i.ok, lat: i.lat, lon: i.lon, techs: {}, items: [] }; G.push(g); }
+      else if (!g.ok && i.ok) { g.ok = true; g.lat = i.lat; g.lon = i.lon; }
+      if (bn.length && bn.length < g.nombre.length) g.nombre = bn;
+      g.techs[i.tec] = (g.techs[i.tec] || 0) + 1;
+      g.items.push({ ri, tec: i.tec, punto: i.punto, pl: String(r.ID ?? '').trim(), cp: String(r.CP ?? '').trim(), st: String(r.STATUS ?? '').trim() });
+    });
+    G.forEach(g => { g.n = Object.keys(g.techs).length; g.eq = g.items.length; g.combo = Object.keys(g.techs).sort().join(' + '); });
+    return G.sort((a, b) => b.n - a.n || b.eq - a.eq || a.nombre.localeCompare(b.nombre));
+  }
+  const TP = { f: 0, q: '' };
+  function tpCards(G) {
+    const q = TP.q.trim().toUpperCase();
+    const L = G.filter(g => (!TP.f || (TP.f === 4 ? g.n >= 4 : g.n === TP.f)) && (!q || g.nombre.includes(q) || g.combo.includes(q) || g.items.some(x => x.pl.toUpperCase().includes(q))));
+    return (L.map((g, k) => `<div class="v30-tp" style="--c:${CNT_C(g.n)}" data-tp="${G.indexOf(g)}" tabindex="0" role="button" aria-expanded="false">
+        <div class="n">${g.n}<small>TEC.</small></div><b>${esc(g.nombre)}</b>
+        <div class="ts">${Object.entries(g.techs).sort((a, b) => a[0].localeCompare(b[0])).map(([t, c]) => `<span style="--t:${TCOL(t)}">${esc(t)}${c > 1 ? `<i>×${c}</i>` : ''}</span>`).join('')}</div>
+        <div class="co">${g.eq} equipo${g.eq === 1 ? '' : 's'}${g.ok ? ` · ${g.lat.toFixed(5)}, ${g.lon.toFixed(5)}` : ' · sin coordenadas'}</div>
+        <div class="v30-tp-det"><table>${g.items.map(x => `<tr><td>${esc(x.tec)}</td><td class="mono">${esc(x.pl || '—')}</td><td class="mono">${esc(x.cp || '')}</td><td style="color:#94a3b8">${esc(x.st)}</td></tr>`).join('')}</table></div>
+      </div>`).join('')) || '<p class="text-xs text-slate-500">Sin puntos con ese filtro.</p>';
+  }
+  function tpRender() {
+    const body = $('tech-body'); if (!body || !devOn()) return;
+    if (!['ALL', 'FIJOS'].includes(typeof currentTechGroup !== 'undefined' ? currentTechGroup : 'ALL')) return;
+    const dash = $('tech-dash-content'); if (!dash || dash.querySelector('#v30-tp')) return;
+    const G = techPorPunto(); if (!G.length) return;
+    const dist = [1, 2, 3, 4].map(n => [n, G.filter(g => n === 4 ? g.n >= 4 : g.n === n).length]);
+    const eqs = G.reduce((a, g) => a + g.eq, 0), avg = (G.reduce((a, g) => a + g.n, 0) / G.length).toFixed(2);
+    const combos = {}; G.forEach(g => { combos[g.combo] = (combos[g.combo] || 0) + 1; });
+    const topC = Object.entries(combos).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    const sec = document.createElement('div'); sec.id = 'v30-tp'; sec.className = 'card p-4 space-y-3';
+    sec.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2"><div><p class="text-xs font-bold uppercase text-slate-300"><i class="fa-solid fa-layer-group mr-1.5 text-[var(--accent)]"></i>Tecnologías por punto fijo</p>
+        <p class="text-[11px] text-slate-400">Se agrupan los registros que comparten la misma posición (≤ 60 m) o el mismo nombre. ${G.length} puntos fijos · ${eqs} equipos · promedio ${avg} tecnologías por punto.</p></div>
+        <button type="button" class="v30-hbtn" data-tpx="1"><i class="fa-solid fa-file-excel"></i>Excel</button></div>
+      <div class="v30-tp-dist">${dist.map(([n, c]) => `<div style="--c:${CNT_C(n)};--w:${G.length ? Math.round(c / G.length * 100) : 0}%"><b>${c}</b><span>${n === 4 ? '4 o más tecnologías' : n + ' tecnología' + (n > 1 ? 's' : '')}</span><i></i></div>`).join('')}</div>
+      ${topC.length ? `<div class="text-[11px] text-slate-400">Combinaciones más comunes: ${topC.map(([c, n]) => `<span class="chip px-2 py-0.5 text-[10px] text-slate-200 inline-block mr-1 mb-1">${esc(c)} <b class="text-[var(--accent)]">${n}</b></span>`).join('')}</div>` : ''}
+      <div class="v30-tp-f" role="group" aria-label="Filtro por cantidad">${[[0, 'Todos'], [1, '1'], [2, '2'], [3, '3'], [4, '4+']].map(([v, l]) => `<button type="button" data-tpf="${v}" class="${TP.f === v ? 'on' : ''}">${l}</button>`).join('')}
+        <input type="search" data-tpq="1" placeholder="Buscar punto, PL o tecnología…" value="${esc(TP.q)}" aria-label="Buscar punto"></div>
+      <div class="v30-tp-grid">${tpCards(G)}</div>`;
+    const charts = dash.querySelector('.grid.grid-cols-1.lg\\:grid-cols-2.gap-4');
+    (charts ? charts : dash.lastElementChild).before(sec);
+    const grid = sec.querySelector('.v30-tp-grid');
+    sec.addEventListener('click', e => {
+      const f = e.target.closest('[data-tpf]'); if (f) { TP.f = +f.dataset.tpf; sec.querySelectorAll('[data-tpf]').forEach(b => b.classList.toggle('on', b === f)); grid.innerHTML = tpCards(G); return; }
+      if (e.target.closest('[data-tpx]')) { tpExcel(G); return; }
+      const c = e.target.closest('.v30-tp'); if (c) { c.classList.toggle('open'); c.setAttribute('aria-expanded', c.classList.contains('open')); }
+    });
+    sec.addEventListener('keydown', e => { const c = e.target.closest('.v30-tp'); if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); c.click(); } });
+    sec.querySelector('[data-tpq]').addEventListener('input', e => { TP.q = e.target.value; grid.innerHTML = tpCards(G); });
+  }
+  function tpExcel(G) {
+    try {
+      const T = [...new Set(G.flatMap(g => Object.keys(g.techs)))].sort();
+      const aoa = [['PUNTO', 'N° TECNOLOGÍAS', 'N° EQUIPOS', ...T, 'COMBINACIÓN', 'PL / ID', 'LATITUD', 'LONGITUD']];
+      G.forEach(g => aoa.push([g.nombre, g.n, g.eq, ...T.map(t => g.techs[t] || ''), g.combo, [...new Set(g.items.map(x => x.pl).filter(Boolean))].join(' · '), g.ok ? +g.lat.toFixed(6) : '', g.ok ? +g.lon.toFixed(6) : '']));
+      const wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet(aoa);
+      ws['!cols'] = aoa[0].map((h, i) => ({ wch: i === 0 ? 34 : i === aoa[0].length - 4 ? 40 : 14 }));
+      XLSX.utils.book_append_sheet(wb, ws, 'Tecnologías por punto');
+      XLSX.writeFile(wb, `MDZ_tecnologias_por_punto_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    } catch (e) { toast('No se pudo exportar: ' + e.message); }
+  }
+  const _rt = window.renderTech;
+  if (typeof _rt === 'function') window.renderTech = function () { const r = _rt.apply(this, arguments); try { tpRender(); } catch (e) { console.warn('[v30] tec por punto', e); } return r; };
+
+  /* =====================================================================
+     6) ANALIZADOR DE PRECIOS · precio unitario S/ ⇄ US$ (T.C. por proveedor)
+     ===================================================================== */
+  const FX_KEY = 'mdz_v30_tc';
+  const numV = v => { let t = String(v ?? '').replace(/[^0-9.,\-]/g, ''); if (t.includes(',') && t.includes('.')) t = t.replace(/,/g, ''); else t = t.replace(',', '.'); const n = parseFloat(t); return isFinite(n) ? n : null; };
+  const tcGen = () => { const s = numV(localStorage.getItem(FX_KEY)); if (s && s > 0) return s; try { const u = PRICE_RATES && PRICE_RATES.USD; if (u > 0) return +(1 / u).toFixed(3); } catch (e) {} return 3.75; };
+  const f2 = n => (Math.round(n * 100) / 100).toFixed(2);
+  let fxBusy = false;
+  const fxSrc = {};   // por fila: qué moneda escribió el usuario (S o U); al cambiar el T.C. se recalcula la otra
+  function fxCols(cols) {
+    const iS = cols.findIndex(c => /precio|costo/i.test(c) && /s\/|sol/i.test(c));
+    const iU = cols.findIndex(c => /precio|costo/i.test(c) && /us\$|\$|d[oó]lar|usd/i.test(c) && !/s\//i.test(c));
+    const iT = cols.findIndex(c => /^t\.?\s?c\.?$|tipo de cambio/i.test(c.trim()));
+    return { iS, iU, iT };
+  }
+  function fxEnsure() {
+    const T = window.__mdzCostTec; if (!T || !T.data) return null;
+    const d = T.data; let ch = false;
+    let { iS, iU, iT } = fxCols(d.columnas);
+    if (iS < 0) { const iP = d.columnas.findIndex(c => /precio unit/i.test(c)); if (iP >= 0 && !/\$|usd|d[oó]lar/i.test(d.columnas[iP])) { d.columnas[iP] = 'Precio unitario (S/)'; iS = iP; } else { d.columnas.splice(Math.max(0, iU >= 0 ? iU : d.columnas.length), 0, 'Precio unitario (S/)'); d.filas.forEach(f => f.splice(iU >= 0 ? iU : f.length, 0, '')); } ch = true; }
+    ({ iS, iU, iT } = fxCols(d.columnas));
+    if (iU < 0) { d.columnas.splice(iS + 1, 0, 'Precio unitario (US$)'); d.filas.forEach(f => f.splice(iS + 1, 0, '')); ch = true; }
+    ({ iS, iU, iT } = fxCols(d.columnas));
+    if (iT < 0) { d.columnas.splice(iU + 1, 0, 'T.C.'); d.filas.forEach(f => f.splice(iU + 1, 0, '')); ch = true; }
+    if (ch) { T.markDirty && T.markDirty(); T.redraw(); toast('Se agregaron las columnas S/ · US$ · T.C. (pulsa Guardar para subirlas)'); }
+    return fxCols(d.columnas);
+  }
+  function fxDecorate() {
+    const T = window.__mdzCostTec, host = $('v10-cost-tec'); if (!T || !host || !devOn()) return;
+    const ix = fxEnsure(); if (!ix) return;
+    const sec = host.querySelector('.v10-sec'); if (!sec) return;
+    if (!sec.querySelector('.v30-fx')) {
+      const bar = document.createElement('div'); bar.className = 'v30-fx';
+      bar.innerHTML = `<i class="fa-solid fa-right-left text-sky-300"></i><span>Escribe el precio en <b>S/</b> o en <b>US$</b> y el otro se calcula solo. Tipo de cambio general</span>
+        <input type="text" inputmode="decimal" data-fx="tc" aria-label="Tipo de cambio general" value="${tcGen()}"><span>S/ por US$. Si un proveedor usa otro valor, escríbelo en su columna <b>T.C.</b></span>`;
+      const tbl = sec.querySelector('.v10-scroll-x'); (tbl || sec.lastElementChild).before(bar);
+      bar.querySelector('[data-fx="tc"]').addEventListener('change', e => { const v = numV(e.target.value); if (!v || v <= 0) { e.target.value = tcGen(); return; } localStorage.setItem(FX_KEY, String(v)); toast(`T.C. general: ${v}`); fxRecalcAll(); });
+    }
+    host.querySelectorAll('td.v30-auto').forEach(td => td.classList.remove('v30-auto'));
+  }
+  function setCell(i, j, val) {
+    const inp = $('v10-cost-tec').querySelector(`input[data-i="${i}"][data-j="${j}"]`);
+    if (!inp) return;
+    inp.value = val; fxBusy = true; inp.dispatchEvent(new Event('change', { bubbles: true })); fxBusy = false;
+    inp.closest('td') && inp.closest('td').classList.add('v30-auto');
+  }
+  function fxRow(i, from) {
+    const T = window.__mdzCostTec; if (!T) return;
+    const { iS, iU, iT } = fxCols(T.data.columnas); if (iS < 0 || iU < 0) return;
+    const f = T.data.filas[i]; if (!f) return;
+    const tc = (iT >= 0 && numV(f[iT]) > 0) ? numV(f[iT]) : tcGen();
+    const s = numV(f[iS]), u = numV(f[iU]);
+    if (from === 'S' && s != null) setCell(i, iU, f2(s / tc));
+    else if (from === 'U' && u != null) setCell(i, iS, f2(u * tc));
+    else if (from === 'T') { const src = fxSrc[i] || (u != null ? 'U' : 'S'); if (src === 'U' && u != null) setCell(i, iS, f2(u * tc)); else if (s != null) setCell(i, iU, f2(s / tc)); }
+  }
+  function fxRecalcAll() { const T = window.__mdzCostTec; if (!T || locked()) return; T.data.filas.forEach((f, i) => fxRow(i, 'T')); }
+  document.addEventListener('change', e => {
+    if (fxBusy || !devOn() || locked()) return;
+    const inp = e.target.closest && e.target.closest('#v10-cost-tec input[data-i][data-j]'); if (!inp) return;
+    const T = window.__mdzCostTec; if (!T) return;
+    const { iS, iU, iT } = fxCols(T.data.columnas), j = +inp.dataset.j, i = +inp.dataset.i;
+    setTimeout(() => { if (j === iS) { fxSrc[i] = 'S'; fxRow(i, 'S'); } else if (j === iU) { fxSrc[i] = 'U'; fxRow(i, 'U'); } else if (j === iT) fxRow(i, 'T'); }, 0);
+  });
+  const _rp = window.renderPrice;
+  if (typeof _rp === 'function') window.renderPrice = function () { const r = _rp.apply(this, arguments); setTimeout(fxWait, 50); return r; };
+  let fxTries = 0;
+  function fxWait() { const T = window.__mdzCostTec; if (T && $('v10-cost-tec') && $('v10-cost-tec').querySelector('.v10-sec') && T.data) { fxTries = 0; fxDecorate(); } else if (fxTries++ < 40) setTimeout(fxWait, 150); }
+  // la tabla se redibuja al agregar filas/columnas: volver a poner la barra
+  let fxT = 0;
+  new MutationObserver(() => { clearTimeout(fxT); fxT = setTimeout(() => { const h = $('v10-cost-tec'); if (h && h.querySelector('.v10-sec') && !h.querySelector('.v30-fx') && devOn()) fxDecorate(); }, 60); })
+    .observe(document.body, { childList: true, subtree: true });
+  document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#v10-cost-tec [data-a]')) setTimeout(() => fxDecorate(), 30); });
+
+  /* =====================================================================
+     7) TABLA DE DISPONIBILIDAD · grupo electrógeno (último registro + 50 h)
+     ===================================================================== */
+  const MANT_H = 50;
+  const fdate = s => s ? String(s).slice(0, 10).split('-').reverse().join('/') : '—';
+  const fnum = (v, d = 1) => v == null || v === '' ? '—' : Number(v).toLocaleString('es-PE', { maximumFractionDigits: d });
+  async function geData() {
+    const c = sb(); if (!c) return { err: 'Sin conexión con Supabase' };
+    const [g, k] = await Promise.all([
+      c.from('mdz_ge_registros').select('*').order('fecha', { ascending: false }).order('id', { ascending: false }).limit(60),
+      c.from('mdz_sala_config').select('valor').eq('clave', 'general').maybeSingle()
+    ]);
+    if (g.error) return { err: g.error.message || 'No se pudo leer el grupo electrógeno' };
+    const list = (g.data || []).slice().sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)) || (Number(b.id) || 0) - (Number(a.id) || 0)), cfg = (k.data && k.data.valor) || {};
+    const eqs = [...new Set([...(Array.isArray(cfg.equipos) ? cfg.equipos : []), ...list.map(r => r.equipo)])].filter(Boolean);
+    const out = eqs.map(eq => {
+      const L = list.filter(r => r.equipo === eq), last = L[0] || null;
+      const horo = (L.find(r => r.horometro_h != null) || {}).horometro_h;
+      const plan = (cfg.mant && Array.isArray(cfg.mant[eq])) ? cfg.mant[eq] : [];
+      const t50 = plan.find(t => Number(t.cada_h) === MANT_H) || null;
+      const ult = t50 && t50.ultimo_h != null ? Number(t50.ultimo_h) : null;
+      const desde = horo != null && ult != null ? Number(horo) - ult : null;
+      const faltan = desde != null ? MANT_H - desde : null;
+      const lvl = faltan == null ? 'mute' : faltan <= 0 ? 'bad' : faltan <= 10 ? 'warn' : 'ok';
+      return { eq, last, L, horo: horo != null ? Number(horo) : null, ult, ultF: t50 && t50.ultimo_fecha, desde, faltan, lvl };
+    }).filter(x => x.last || x.ult != null);
+    return { eqs: out, umbral: (cfg.umbrales && cfg.umbrales.combustible_min) || 30 };
+  }
+  async function geCard() {
+    const view = $('view-noc'); if (!view || !devOn()) return;
+    let host = $('v30-ge');
+    const scroll = view.querySelector('.flex-1.overflow-y-auto'); if (!scroll) return;
+    if (!host) { host = document.createElement('div'); host.id = 'v30-ge'; host.className = 'card p-4 space-y-3'; const first = scroll.querySelector('.card'); first ? first.after(host) : scroll.prepend(host); }
+    host.innerHTML = '<p class="text-xs text-slate-400">Cargando grupo electrógeno…</p>';
+    const D = await geData();
+    if (D.err) { host.innerHTML = `<p class="text-xs font-bold uppercase text-slate-300 mb-1">Grupo electrógeno</p><p class="text-xs text-amber-200">${esc(D.err)}. Revisa el módulo Sala técnica.</p>`; return; }
+    if (!D.eqs.length) { host.innerHTML = `<p class="text-xs font-bold uppercase text-slate-300 mb-1">Grupo electrógeno</p><p class="text-xs text-slate-400">Aún no hay registros. Regístralos en <b>Sala técnica → Grupo electrógeno</b>.</p>`; return; }
+    host.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2"><div><p class="text-xs font-bold uppercase text-slate-300"><i class="fa-solid fa-bolt mr-1.5 text-[var(--accent)]"></i>Grupo electrógeno</p>
+        <p class="text-[11px] text-slate-400">Datos del último registro · el proveedor recomienda mantenimiento cada <b>${MANT_H} h</b> de funcionamiento</p></div>
+        <div class="flex gap-2"><button type="button" class="v30-hbtn" data-ge="open"><i class="fa-solid fa-arrow-up-right-from-square"></i>Sala técnica</button><button type="button" class="v30-hbtn" data-ge="reload" aria-label="Actualizar"><i class="fa-solid fa-rotate"></i></button></div></div>
+      ${D.eqs.map(x => { const r = x.last || {}, comb = r.combustible_pct != null ? Number(r.combustible_pct) : null, w = x.desde != null ? Math.max(0, Math.min(100, x.desde / MANT_H * 100)) : 0;
+        const encL = r.encendido_auto === 'OK' ? 'ok' : r.encendido_auto === 'FALLA' ? 'bad' : 'warn';
+        return `<div class="space-y-2"><div class="flex items-center gap-2 flex-wrap"><span class="ge-last">● ÚLTIMO REGISTRO</span><b class="text-white text-sm">${esc(x.eq)}</b><span class="text-[11px] text-slate-400">${fdate(r.fecha)}${r.observacion ? ' · ' + esc(String(r.observacion).slice(0, 90)) : ''}</span></div>
+        <div class="ge-grid">
+          <div class="ge-k"><span>Fecha</span><b>${fdate(r.fecha)}</b><small>${x.L.length} registro${x.L.length === 1 ? '' : 's'} recientes</small></div>
+          <div class="ge-k ${encL}"><span>Encendido automático</span><b>${esc(String(r.encendido_auto || '—').replace('_', ' '))}</b><small>${r.arranque_seg != null ? 'Arranque ' + fnum(r.arranque_seg) + ' s' : ''}</small></div>
+          <div class="ge-k ${comb == null ? '' : comb < D.umbral ? 'bad' : comb < D.umbral + 15 ? 'warn' : 'ok'}"><span>Combustible</span><b>${comb == null ? '—' : fnum(comb) + ' %'}</b><small>Mínimo ${D.umbral} %</small></div>
+          <div class="ge-k"><span>Horómetro</span><b>${x.horo == null ? '—' : fnum(x.horo) + ' h'}</b><small>${r.bateria_v != null ? 'Batería ' + fnum(r.bateria_v, 2) + ' V' : ''}</small></div>
+          <div class="ge-k ${x.lvl}"><span>Mantenimiento ${MANT_H} h</span><b>${x.faltan == null ? 'Sin dato' : x.faltan <= 0 ? 'Vencido ' + fnum(-x.faltan) + ' h' : 'Faltan ' + fnum(x.faltan) + ' h'}</b>
+            <small>${x.ult == null ? 'Marca “Hecho hoy” en Sala técnica → Mantenimiento' : `Último a las ${fnum(x.ult)} h${x.ultF ? ' (' + fdate(x.ultF) + ')' : ''} · próximo a las ${fnum(x.ult + MANT_H)} h`}</small>
+            ${x.desde != null ? `<div class="ge-bar" role="img" aria-label="${fnum(x.desde)} de ${MANT_H} horas"><i style="--w:${w}%"></i><em>${fnum(x.desde)} / ${MANT_H} h</em></div>` : ''}</div>
+        </div></div>`; }).join('')}`;
+    host.querySelector('[data-ge="open"]').addEventListener('click', () => window.setView('sala'));
+    host.querySelector('[data-ge="reload"]').addEventListener('click', geCard);
+  }
+  const _sv = window.setView;
+  window.setView = function (v) { const r = _sv.apply(this, arguments); if (v === 'noc') setTimeout(() => geCard().catch(e => console.warn('[v30] ge', e)), 60); else if (v === 'tech') setTimeout(() => { try { tpRender(); } catch (e) {} }, 60); else if (v === 'price') setTimeout(fxWait, 80); return r; };
+  window.__mdzV30Ge = geData;
+
+  // Hoja "Grupo Electrógeno" del Excel ejecutivo (solo dev)
+  window.__mdzV30GeSheet = async function (wb, X) {
+    if (!devOn()) return;
+    const D = await geData(); if (D.err || !D.eqs.length) return;
+    const { C, fill, font, thin, boxBorder, center, left, xd, p2 } = X;
+    const ws = wb.addWorksheet('Grupo Electrógeno', {
+      views: [{ showGridLines: false, zoomScale: 90 }], properties: { tabColor: { argb: 'FFF59E0B' } },
+      pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true, margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 } },
+      headerFooter: { oddFooter: '&L&8HUNTER CORE · Grupo electrógeno&R&8Página &P de &N' }
+    });
+    const H = X.helpers(ws), { cell, mergeStyle, section, kpiCards } = H;
+    [3, 24, 16, 13, 12, 12, 14, 13, 15, 12, 12, 15, 21, 3].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+    ws.getRow(1).height = 8; ws.getRow(2).height = 34; ws.getRow(3).height = 22; ws.getRow(4).height = 8; ws.getRow(5).height = 8; ws.getRow(6).height = 8;
+    const dt = s => { if (!s) return null; const [y, m, d] = String(s).slice(0, 10).split('-').map(Number); return y ? xd(new Date(y, m - 1, d)) : null; };
+    const main = D.eqs.slice().sort((a, b) => String((b.last || {}).fecha || '').localeCompare(String((a.last || {}).fecha || '')))[0], r0 = main.last || {};
+    mergeStyle('B2:M2', `GRUPO ELECTRÓGENO — ÚLTIMO REGISTRO Y MANTENIMIENTO CADA ${MANT_H} H`, { font: font(C.white, 16, true), fill: fill(C.navy), alignment: left });
+    mergeStyle('B3:M3', `Equipo principal: ${main.eq}   |   Último registro: ${fdate(r0.fecha)}   |   Recomendación del proveedor: mantenimiento cada ${MANT_H} horas de funcionamiento   |   Generado por HUNTER CORE`, { font: font(C.slate3, 10), fill: fill(C.slate8), alignment: left });
+    const lv = { ok: [C.g, C.gBg, 'AL DÍA'], warn: [C.y, C.yBg, 'PRÓXIMO'], bad: [C.r, C.rBg, 'VENCIDO'], mute: [C.slate5, C.slate1, 'SIN DATO'] };
+    const comb = r0.combustible_pct != null ? Number(r0.combustible_pct) / 100 : '-';
+    kpiCards([
+      ['B', 'C', 'ÚLTIMO REGISTRO', C.navy, dt(r0.fecha) || '-', 'dd/mm/yyyy', C.navy, C.white, main.eq],
+      ['D', 'E', 'ENCENDIDO AUTOMÁTICO', r0.encendido_auto === 'OK' ? C.g : r0.encendido_auto === 'FALLA' ? C.r : C.y, String(r0.encendido_auto || '-').replace('_', ' '), 'General', r0.encendido_auto === 'OK' ? C.g : r0.encendido_auto === 'FALLA' ? C.r : C.y, r0.encendido_auto === 'OK' ? C.gBg : r0.encendido_auto === 'FALLA' ? C.rBg : C.yBg, r0.arranque_seg != null ? `Arranque en ${r0.arranque_seg} s` : 'Prueba semanal'],
+      ['F', 'G', 'COMBUSTIBLE', C.blue, comb, '0%', C.blue, C.blueBg, `Mínimo ${D.umbral}%`],
+      ['H', 'I', 'HORÓMETRO', C.slate7, main.horo == null ? '-' : main.horo, '#,##0.0" h"', C.navy, C.white, r0.bateria_v != null ? `Batería ${r0.bateria_v} V` : 'Horas acumuladas'],
+      ['J', 'K', `HORAS DESDE MANT. (${MANT_H} H)`, lv[main.lvl][0], main.desde == null ? '-' : main.desde, '#,##0.0" h"', lv[main.lvl][0], lv[main.lvl][1], main.ult == null ? 'Sin fecha del último mant.' : `Último a las ${main.ult} h`],
+      ['L', 'M', 'PRÓXIMO MANTENIMIENTO', lv[main.lvl][0], main.faltan == null ? '-' : (main.faltan <= 0 ? `VENCIDO ${Math.abs(main.faltan).toFixed(1)} h` : `EN ${main.faltan.toFixed(1)} h`), 'General', lv[main.lvl][0], lv[main.lvl][1], main.ult == null ? 'Registra el mantenimiento' : `Al llegar a ${(main.ult + MANT_H).toFixed(1)} h`]
+    ]);
+    ws.getRow(10).height = 10;
+    const hd = { font: font(C.white, 10, true), fill: fill(C.slate8), alignment: center, border: boxBorder(C.slate7) };
+    section(11, '1. ÚLTIMO REGISTRO POR EQUIPO Y ESTADO DEL MANTENIMIENTO');
+    ws.getRow(12).height = 30;
+    ['Equipo', 'Fecha', 'Encendido', 'Arranque (s)', 'Combustible', 'Horómetro (h)', 'Batería (V)', 'Último mant. (h)', 'Horas desde mant.', 'Faltan (h)', 'Estado', 'Observación'].forEach((h, i) => cell(ws.getRow(12).getCell(i + 2).address, h, hd));
+    let rr = 13;
+    D.eqs.forEach((x, i) => {
+      const r = x.last || {}, bg = i % 2 ? C.slate0 : C.white, st = { font: font(C.navy, 10), fill: fill(bg), alignment: center, border: boxBorder(C.slate2) }, L = lv[x.lvl];
+      ws.getRow(rr).height = 22;
+      const vals = [x.eq, dt(r.fecha) || '-', String(r.encendido_auto || '-').replace('_', ' '), r.arranque_seg ?? '-', r.combustible_pct != null ? Number(r.combustible_pct) / 100 : '-', x.horo ?? '-', r.bateria_v ?? '-', x.ult ?? '-',
+        x.desde == null ? '-' : { formula: `IF(AND(ISNUMBER(G${rr}),ISNUMBER(I${rr})),G${rr}-I${rr},"-")`, result: x.desde },
+        x.faltan == null ? '-' : { formula: `IF(ISNUMBER(J${rr}),${MANT_H}-J${rr},"-")`, result: x.faltan }, L[2], r.observacion || ''];
+      vals.forEach((v, j) => { const c = ws.getRow(rr).getCell(j + 2); c.value = v; Object.assign(c, st);
+        if (j === 1) c.numFmt = 'dd/mm/yyyy'; if (j === 4) c.numFmt = '0%'; if ([5, 7, 8, 9].includes(j)) c.numFmt = '#,##0.0';
+        if (j === 0) c.font = font(C.navy, 10, true); if (j === 10) { c.font = font(L[0], 9, true); c.fill = fill(L[1]); } if (j === 11) c.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true, indent: 1 }; });
+      rr++;
+    });
+    rr++;
+    section(rr, '2. HISTORIAL RECIENTE DE PRUEBAS (ÚLTIMOS 15 REGISTROS)'); rr++;
+    ws.getRow(rr).height = 26;
+    ['Equipo', 'Fecha', 'Encendido', 'Arranque (s)', 'Combustible', 'Horómetro (h)', 'Batería (V)', 'Horas en el periodo'].forEach((h, i) => cell(ws.getRow(rr).getCell(i + 2).address, h, hd));
+    mergeStyle(`J${rr}:M${rr}`, 'Observación', hd); rr++;
+    const all = D.eqs.flatMap(x => x.L).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)) || b.id - a.id).slice(0, 15);
+    all.forEach((r, i) => {
+      const bg = i % 2 ? C.slate0 : C.white, st = { font: font(C.navy, 9), fill: fill(bg), alignment: center, border: boxBorder(C.slate2) };
+      const prev = all.slice(i + 1).find(p => p.equipo === r.equipo && p.horometro_h != null);
+      const dh = r.horometro_h != null && prev ? Number(r.horometro_h) - Number(prev.horometro_h) : '-';
+      ws.getRow(rr).height = 18;
+      [r.equipo, dt(r.fecha) || '-', String(r.encendido_auto || '-').replace('_', ' '), r.arranque_seg ?? '-', r.combustible_pct != null ? Number(r.combustible_pct) / 100 : '-', r.horometro_h ?? '-', r.bateria_v ?? '-', dh].forEach((v, j) => {
+        const c = ws.getRow(rr).getCell(j + 2); c.value = v; Object.assign(c, st); if (j === 1) c.numFmt = 'dd/mm/yyyy'; if (j === 4) c.numFmt = '0%'; if (j === 5 || j === 7) c.numFmt = '#,##0.0';
+        if (i === 0) c.font = font(C.blue, 9, true); });
+      mergeStyle(`J${rr}:M${rr}`, r.observacion || '', { ...st, alignment: { horizontal: 'left', vertical: 'middle', wrapText: true, indent: 1 } });
+      rr++;
+    });
+    rr++;
+    ws.mergeCells(`B${rr}:M${rr}`);
+    cell(`B${rr}`, `La fila en azul es el último registro. "Horas desde mant." = horómetro actual − horómetro del último mantenimiento de ${MANT_H} h (se marca con “Hecho hoy” en Sala técnica). Estado: AL DÍA > 10 h restantes · PRÓXIMO ≤ 10 h · VENCIDO al superar ${MANT_H} h.`,
+      { font: font(C.slate5, 8, false, { italic: true }), alignment: { horizontal: 'left', vertical: 'middle', wrapText: true } });
+    ws.getRow(rr).height = 30;
+    ws.pageSetup.printArea = `A1:N${rr}`;
+  };
+
+  /* =====================================================================
+     Rol / sesión
+     ===================================================================== */
+  function syncRole() {
+    const ok = devOn();
+    lockBtn.classList.toggle('ui-hidden', !ok);
+    themeBtn.classList.toggle('ui-hidden', !ok);
+    lblBtn.classList.toggle('ui-hidden', !ok);
+    if (!ok) { editMode = false; pop.classList.remove('on'); }
+    paintLock();
+  }
+  let wasDev = false;
+  new MutationObserver(() => {
+    const now = devOn();
+    if (now !== wasDev) { wasDev = now; editMode = false; syncRole(); if (now) { applyTheme(false); labelsLoad(); } }
+    else { lockBtn.classList.toggle('ui-hidden', !now); themeBtn.classList.toggle('ui-hidden', !now); lblBtn.classList.toggle('ui-hidden', !now); }
+  }).observe(document.body, { attributes: true, attributeFilter: ['class', 'data-rol'] });
+  syncRole();
+  if (devOn()) { wasDev = true; applyTheme(false); labelsLoad(); }
 })();
 </script>
 
