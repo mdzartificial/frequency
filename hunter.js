@@ -1,5 +1,5 @@
-/* HUNTER CORE v38.1 · código de la app (antes estaba dentro de index.html). No editar a mano: se genera con build38.py */
-window.__mdzBuild = "v38.1";
+/* HUNTER CORE v39 · código de la app (antes estaba dentro de index.html). No editar a mano: se genera con build38.py */
+window.__mdzBuild = "v39";
 /* ===== núcleo ===== */
 
     const HUNTER_SUPABASE_URL = "https://uswtlvzyrujjjmbsbnmj.supabase.co";
@@ -5866,7 +5866,7 @@ try {
     const rows = L.slice().reverse().map(m => ({ ...m, f: m.fecha.split('-').reverse().join('/') }));
     window.__mdzPerf.pagedTable($('caja-tbl'), rows, [
       { k: 'fecha', t: 'Fecha', f: r => r.f },
-      { k: 'tipo', t: 'Tipo', f: r => `<span class="v21-tag ${r.tipo.toLowerCase()}">${r.tipo === 'SALDO' ? 'SALDO FIJADO' : r.tipo}</span>` },
+      { k: 'tipo', t: 'Tipo', f: r => `<span class="v21-tag ${esc(String(r.tipo).toLowerCase())}">${r.tipo === 'SALDO' ? 'SALDO FIJADO' : esc(r.tipo)}</span>` },
       { k: 'concepto', t: 'Concepto', wrap: true }, { k: 'categoria', t: 'Categoría' },
       { k: 'monto', t: 'Monto', f: r => `<b style="color:${r.tipo === 'GASTO' ? '#fca5a5' : r.tipo === 'ABONO' ? '#86efac' : '#7dd3fc'}">${r.tipo === 'GASTO' ? '− ' : r.tipo === 'ABONO' ? '+ ' : ''}${soles(r.monto)}</b>` },
       { k: 'saldo', t: 'Saldo', f: r => `<span style="color:${r.saldo < 0 ? '#f87171' : '#e2e8f0'}">${soles(r.saldo)}</span>` },
@@ -6499,7 +6499,7 @@ try {
         ${list.length ? `<table class="v21-tbl"><thead><tr><th>Fecha</th><th class="n">Temp.</th><th class="n">Humedad</th><th class="n">UPS</th><th class="n">Autonomía</th><th class="n">kW</th><th>Aire</th><th>Alertas / notas</th><th></th></tr></thead><tbody>
         ${list.slice().reverse().map(r => { const a = salaAlerts(r); const ex = extraText('sala', r);
           return `<tr><td>${fdate(r.fecha)}</td><td class="n">${r.temperatura_c != null ? fmt(r.temperatura_c) + ' °C' : '—'}</td><td class="n">${r.humedad_pct != null ? fmt(r.humedad_pct) + ' %' : '—'}</td><td class="n">${r.carga_ups_pct != null ? fmt(r.carga_ups_pct) + ' %' : '—'}</td><td class="n">${r.autonomia_min != null ? fmt(r.autonomia_min) + ' min' : '—'}</td><td class="n">${r.carga_kw != null ? fmt(r.carga_kw, 2) : '—'}</td>
-          <td><span class="v23-st ${r.aire_acond === 'OK' ? 'ok' : r.aire_acond === 'FALLA' ? 'bad' : 'mute'}">${r.aire_acond === 'NO_APLICA' ? 'No aplica' : r.aire_acond}</span></td>
+          <td><span class="v23-st ${r.aire_acond === 'OK' ? 'ok' : r.aire_acond === 'FALLA' ? 'bad' : 'mute'}">${r.aire_acond === 'NO_APLICA' ? 'No aplica' : esc(r.aire_acond)}</span></td>
           <td style="white-space:normal;min-width:180px">${a.map(x => `<span class="v23-st ${x[0]}">${esc(x[1])}</span>`).join(' ')} ${ex ? `<span class="text-[11px] text-slate-300">${ex}</span>` : ''} ${r.observacion ? `<span class="text-[11px] text-slate-400">${esc(r.observacion)}</span>` : ''}</td>
           <td style="white-space:nowrap"><button class="v21-mini" data-edsa="${r.id}">Editar</button> <button class="v21-mini bad" data-delsa="${r.id}">Borrar</button></td></tr>`; }).join('')}
         </tbody></table>` : '<p class="text-[12px] text-slate-400">Sin registros todavía.</p>'}</div>`;
@@ -7161,12 +7161,12 @@ try {
     }).join('');
     // sala
     const saW = (sa.data || []).filter(inW);
-    const saRows = saW.map(r => `<tr><td>${fdate(r.fecha)}</td><td class="n${r.temperatura_c != null && Number(r.temperatura_c) > u.temp_max ? ' bad' : ''}">${r.temperatura_c != null ? fmt(r.temperatura_c) + ' °C' : '—'}</td><td class="n">${r.humedad_pct != null ? fmt(r.humedad_pct) + ' %' : '—'}</td><td class="n${r.carga_ups_pct != null && Number(r.carga_ups_pct) > u.ups_max ? ' bad' : ''}">${r.carga_ups_pct != null ? fmt(r.carga_ups_pct) + ' %' : '—'}</td><td class="n">${r.autonomia_min != null ? fmt(r.autonomia_min) + ' min' : '—'}</td><td class="${r.aire_acond === 'FALLA' ? 'bad' : ''}">${r.aire_acond === 'NO_APLICA' ? 'No aplica' : r.aire_acond}</td><td>${esc(r.alarmas || '')}</td></tr>`).join('');
+    const saRows = saW.map(r => `<tr><td>${fdate(r.fecha)}</td><td class="n${r.temperatura_c != null && Number(r.temperatura_c) > u.temp_max ? ' bad' : ''}">${r.temperatura_c != null ? fmt(r.temperatura_c) + ' °C' : '—'}</td><td class="n">${r.humedad_pct != null ? fmt(r.humedad_pct) + ' %' : '—'}</td><td class="n${r.carga_ups_pct != null && Number(r.carga_ups_pct) > u.ups_max ? ' bad' : ''}">${r.carga_ups_pct != null ? fmt(r.carga_ups_pct) + ' %' : '—'}</td><td class="n">${r.autonomia_min != null ? fmt(r.autonomia_min) + ' min' : '—'}</td><td class="${r.aire_acond === 'FALLA' ? 'bad' : ''}">${r.aire_acond === 'NO_APLICA' ? 'No aplica' : esc(r.aire_acond)}</td><td>${esc(r.alarmas || '')}</td></tr>`).join('');
     // caja chica: saldo corrido (SALDO reinicia, ABONO suma, GASTO resta)
     const mov = caja.data || []; let saldo = 0, saldoIni = 0, ab = 0, ga = 0; const cajaRows = [];
     mov.forEach(m => { const v = Number(m.monto) || 0; if (m.fecha < from) { saldo = m.tipo === 'SALDO' ? v : m.tipo === 'ABONO' ? saldo + v : saldo - v; saldoIni = saldo; return; } if (m.fecha > to) return;
       saldo = m.tipo === 'SALDO' ? v : m.tipo === 'ABONO' ? saldo + v : saldo - v; if (m.tipo === 'ABONO') ab += v; if (m.tipo === 'GASTO') ga += v;
-      cajaRows.push(`<tr><td>${fdate(m.fecha)}</td><td>${m.tipo}</td><td>${esc(m.concepto)}</td><td>${esc(m.categoria || '')}</td><td class="n ${m.tipo === 'GASTO' ? 'bad' : m.tipo === 'ABONO' ? 'ok' : ''}">${m.tipo === 'GASTO' ? '−' : ''}${soles(v)}</td><td class="n">${soles(saldo)}</td></tr>`); });
+      cajaRows.push(`<tr><td>${fdate(m.fecha)}</td><td>${esc(m.tipo)}</td><td>${esc(m.concepto)}</td><td>${esc(m.categoria || '')}</td><td class="n ${m.tipo === 'GASTO' ? 'bad' : m.tipo === 'ABONO' ? 'ok' : ''}">${m.tipo === 'GASTO' ? '−' : ''}${soles(v)}</td><td class="n">${soles(saldo)}</td></tr>`); });
     // visitas (inventario cargado en el tablero)
     let tot = 0, vis = 0; const pend = [];
     (typeof excelData !== 'undefined' ? excelData : []).forEach(r => { try { const i = info(r); if (!i.punto) return; tot++; if (i.visitado) vis++; else pend.push(String(i.punto)); } catch (e) {} });
@@ -10035,7 +10035,7 @@ try {
   window.confirm = function (m) { if (locked() && logged()) { blockMsg(); return false; } return _confirm(m); };
 
   // Última barrera: en Modo ver Supabase no recibe escrituras (borrar nunca; guardar solo cargas de archivos)
-  const ALLOW = new Set(['rafi_consultas', 'noc_ultimo', 'noc_historial', 'mdz_recuperos', 'mdz_recuperos_cargas']);
+  const ALLOW = new Set(['rafi_consultas', 'noc_ultimo', 'noc_historial', 'mdz_recuperos', 'mdz_recuperos_cargas', 'mdz_senal_reportes']);
   let lastBlk = 0;
   function blockedQuery(what) {
     if (Date.now() - lastBlk > 2500) { lastBlk = Date.now(); blockMsg(); }
@@ -14028,3 +14028,424 @@ try {
 })();
 
 } catch (e) { console.error("[HUNTER] falló el bloque hunter-v38-js", e); }
+/* ===== hunter-v39-js ===== */
+try {
+/* =====================================================================
+   HUNTER CORE v39
+   1) Mapa · "Ir a un punto": buscador (nombre, código o coordenadas) con
+      botones Google Maps / Waze / otra app. Grande y simple para la cuenta HUNTER.
+   2) Mapa · "Registrar mi posición" (todas las cuentas): guarda en Supabase
+      (mdz_senal_reportes) el punto GPS + si hay señal o no. Funciona SIN señal:
+      queda guardado en el celular y se envía solo cuando vuelve internet.
+      Capa "Zonas de señal" en el mapa con lo registrado por todos.
+   3) Tema: en estilo Ejecutivo el color de acento también cambia (solo dev).
+      El botón de alternar colores del riel solo se muestra a dev.
+   ===================================================================== */
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const esc = v => v == null ? '' : String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+  const toast = m => { try { showToast(m); } catch (e) {} };
+  const sb = () => { try { return hunterSbClient || null; } catch (e) { return null; } };
+  const getMap = () => { try { return map || null; } catch (e) { return null; } };
+  const role = () => { try { return hunterRole || ''; } catch (e) { return ''; } };
+  const logged = () => { try { return !!hunterSession && !document.body.classList.contains('hunter-preauth'); } catch (e) { return false; } };
+  const isDev = () => { try { return typeof isDevRole === 'function' && isDevRole(); } catch (e) { return false; } };
+  const myPos = () => { try { return window.__mdzV28 && window.__mdzV28.me; } catch (e) { return null; } };
+  const km = (a, b, c, d) => { try { return haversineKm(a, b, c, d); } catch (e) { const R = 6371, r = x => x * Math.PI / 180, dl = r(c - a), dn = r(d - b); const h = Math.sin(dl / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(dn / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); } };
+  const fmtKm = k => k < 1 ? `${Math.round(k * 1000)} m` : `${k.toFixed(1)} km`;
+  const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9.\-]+/g, ' ').trim();
+  const UA = navigator.userAgent || '';
+  const IOS = /iPhone|iPad|iPod/i.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
+  const ANDROID = /Android/i.test(UA);
+
+  /* ---------- enlaces de navegación ---------- */
+  const f6 = n => Number(n).toFixed(6);
+  const links = (lat, lon, name) => ({
+    gmaps: `https://www.google.com/maps/dir/?api=1&destination=${f6(lat)},${f6(lon)}&travelmode=driving`,
+    waze: `https://waze.com/ul?ll=${f6(lat)},${f6(lon)}&navigate=yes&zoom=17`,
+    otra: IOS ? `https://maps.apple.com/?daddr=${f6(lat)},${f6(lon)}&q=${encodeURIComponent(name || 'Destino')}`
+      : ANDROID ? `geo:${f6(lat)},${f6(lon)}?q=${f6(lat)},${f6(lon)}(${encodeURIComponent(name || 'Destino')})`
+      : `https://www.openstreetmap.org/directions?route=%3B${f6(lat)}%2C${f6(lon)}#map=16/${f6(lat)}/${f6(lon)}`,
+    otraTxt: IOS ? 'Apple Maps' : ANDROID ? 'Otra app' : 'OpenStreetMap'
+  });
+  const navButtons = (lat, lon, name, small) => {
+    const L_ = links(lat, lon, name), tb = L_.otra.startsWith('geo:') ? '' : ' target="_blank" rel="noopener"';
+    return `<div class="v39-nav${small ? ' sm' : ''}">
+      <a class="gm" href="${L_.gmaps}" target="_blank" rel="noopener"><i class="fa-solid fa-map-location-dot"></i><span>Google Maps</span></a>
+      <a class="wz" href="${L_.waze}" target="_blank" rel="noopener"><i class="fa-brands fa-waze"></i><span>Waze</span></a>
+      <a class="ot" href="${L_.otra}"${tb}><i class="fa-solid fa-diamond-turn-right"></i><span>${L_.otraTxt}</span></a></div>`;
+  };
+
+  /* =====================================================================
+     1) IR A UN PUNTO
+     ===================================================================== */
+  function puntos() {
+    let src = []; try { src = Array.isArray(excelData) ? excelData : []; } catch (e) {}
+    const seen = new Map();
+    src.forEach(r => {
+      let i; try { i = info(r); } catch (e) { return; }
+      if (!i || !i.ok || i.movil) return;
+      const name = String(i.punto || '').replace(/\s*\(\s*PE\s*\)\s*/gi, '').trim(); if (!name) return;
+      const key = norm(name);
+      const codes = [r.ID, r.CP, role() === 'rastreador' ? i.tec : ''].join(' · ').split('·').map(x => x.trim()).filter(x => x && x !== 'ANTENA');
+      const prev = seen.get(key);
+      if (prev) { codes.forEach(c => prev.codes.add(c)); return; }
+      seen.set(key, { name, codes: new Set(codes), lat: i.lat, lon: i.lon, zona: i.sector || '' });
+    });
+    const out = [...seen.values()];
+    out.forEach(p => { p.code = [...p.codes].join(' · '); delete p.codes; p.k = norm(p.name + ' ' + p.code); });
+    return out;
+  }
+  const COORD = /^\s*(-?\d{1,2}(?:[.,]\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:[.,]\d+)?)\s*$/;
+  function buscar(q) {
+    const m = String(q).match(COORD);
+    if (m) {
+      const lat = parseFloat(m[1].replace(',', '.')), lon = parseFloat(m[2].replace(',', '.'));
+      if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) return [{ name: 'Coordenadas', code: `${lat}, ${lon}`, lat, lon, zona: '', coord: true }];
+    }
+    const all = puntos(), me = myPos(), t = norm(q).split(' ').filter(Boolean);
+    let res;
+    if (!t.length) {
+      if (!me) return [];
+      res = all.map(p => ({ p, s: -km(me.lat, me.lon, p.lat, p.lon) }));
+    } else {
+      res = all.map(p => {
+        if (!t.every(w => p.k.includes(w))) return null;
+        const n = norm(p.name); let s = 1;
+        if (n.startsWith(t[0])) s += 3; if (n === t.join(' ')) s += 5; if (p.k.split(' ').includes(t[0])) s += 1;
+        return { p, s };
+      }).filter(Boolean);
+    }
+    res.sort((a, b) => b.s - a.s || a.p.name.localeCompare(b.p.name));
+    return res.slice(0, 8).map(x => x.p);
+  }
+
+  let resList = [], sel = null;
+  function buildBar() {
+    const view = $('view-map'); if (!view || $('v39-bar')) return;
+    const head = view.firstElementChild;
+    const bar = document.createElement('div'); bar.id = 'v39-bar';
+    bar.innerHTML = `
+      <div class="v39-row">
+        <div class="v39-search" role="search">
+          <i class="fa-solid fa-magnifying-glass"></i>
+          <input id="v39-q" type="search" autocomplete="off" enterkeyhint="search" spellcheck="false"
+                 placeholder="Buscar punto (nombre o código)" aria-label="Buscar punto para ir">
+          <button type="button" id="v39-q-x" aria-label="Borrar búsqueda" title="Borrar">✕</button>
+          <div id="v39-res" role="listbox" aria-label="Puntos encontrados"></div>
+        </div>
+        <button type="button" id="v39-reg" class="v39-reg"><i class="fa-solid fa-location-dot"></i><span>Registrar mi posición</span><b id="v39-pend" hidden></b></button>
+      </div>
+      <div id="v39-dest" hidden></div>
+      <div class="v39-row v39-tools">
+        <label class="v39-chk"><input type="checkbox" id="v39-capa" checked> Zonas de señal <span id="v39-capa-n"></span></label>
+        <span class="v39-leg"><i style="--c:#ef4444"></i>Sin señal <i style="--c:#f97316"></i>Perdí cobertura <i style="--c:#eab308"></i>Débil <i style="--c:#22c55e"></i>Buena <i style="--c:#94a3b8"></i>Otro</span>
+        <button type="button" id="v39-xls" class="v39-mini" hidden><i class="fa-solid fa-file-excel"></i> Descargar registros</button>
+      </div>`;
+    head.after(bar);
+    const q = $('v39-q');
+    q.addEventListener('input', () => showRes(q.value));
+    q.addEventListener('focus', () => showRes(q.value));
+    q.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); if (resList[0]) pick(resList[0]); }
+      if (e.key === 'Escape') hideRes();
+      if (e.key === 'ArrowDown') { const b = $('v39-res').querySelector('button'); if (b) { e.preventDefault(); b.focus(); } }
+    });
+    $('v39-q-x').addEventListener('click', () => { q.value = ''; sel = null; paintDest(); hideRes(); q.focus(); });
+    $('v39-res').addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) pick(resList[+b.dataset.i]); });
+    $('v39-res').addEventListener('keydown', e => {
+      const bs = [...$('v39-res').querySelectorAll('button')], i = bs.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown' && bs[i + 1]) { e.preventDefault(); bs[i + 1].focus(); }
+      if (e.key === 'ArrowUp') { e.preventDefault(); (bs[i - 1] || q).focus(); }
+      if (e.key === 'Escape') { hideRes(); q.focus(); }
+    });
+    document.addEventListener('click', e => { if (!e.target.closest('.v39-search')) hideRes(); });
+    $('v39-reg').addEventListener('click', openSheet);
+    $('v39-capa').addEventListener('change', () => { try { localStorage.setItem('mdz_v39_capa', $('v39-capa').checked ? '1' : '0'); } catch (e) {} drawLayer(); });
+    try { if (localStorage.getItem('mdz_v39_capa') === '0') $('v39-capa').checked = false; } catch (e) {}
+    $('v39-xls').addEventListener('click', exportXls);
+    paintPend();
+    if (logged()) setTimeout(afterRole, 0); else drawLayer();
+  }
+  function hideRes() { const r = $('v39-res'); if (r) r.classList.remove('on'); }
+  function showRes(q) {
+    resList = buscar(q);
+    const r = $('v39-res'), me = myPos();
+    if (!resList.length) {
+      if (String(q).trim()) { r.innerHTML = `<div class="v39-empty">No encontré «${esc(q)}». Prueba con otra parte del nombre.</div>`; r.classList.add('on'); }
+      else hideRes();
+      return;
+    }
+    const title = !String(q).trim() ? '<div class="v39-rh">Más cercanos a ti</div>' : '';
+    r.innerHTML = title + resList.map((p, i) => {
+      const d = me ? `<em>${fmtKm(km(me.lat, me.lon, p.lat, p.lon))}</em>` : '';
+      return `<button type="button" role="option" data-i="${i}"><b>${esc(p.name)}</b>${d}<small>${esc(p.code || p.zona || '')}</small></button>`;
+    }).join('');
+    r.classList.add('on');
+  }
+  function pick(p) {
+    if (!p) return;
+    sel = p; hideRes();
+    $('v39-q').value = p.coord ? p.code : p.name; $('v39-q').blur();
+    paintDest(); verEnMapa(false);
+  }
+  function paintDest() {
+    const box = $('v39-dest'); if (!box) return;
+    if (!sel) { box.hidden = true; box.innerHTML = ''; return; }
+    const me = myPos(), d = me ? ` · a ${fmtKm(km(me.lat, me.lon, sel.lat, sel.lon))} de ti` : '';
+    box.innerHTML = `<div class="v39-dh"><div><b>${esc(sel.name)}</b><small>${esc(sel.code ? sel.code + ' · ' : '')}${f6(sel.lat).slice(0, 9)}, ${f6(sel.lon).slice(0, 10)}${esc(d)}</small></div>
+        <button type="button" class="v39-x" aria-label="Cerrar destino">✕</button></div>
+      <p class="v39-hint">Elige con qué app quieres ir:</p>
+      ${navButtons(sel.lat, sel.lon, sel.name)}
+      <div class="v39-row2"><button type="button" class="v39-mini" data-a="map"><i class="fa-solid fa-map-pin"></i> Ver en el mapa</button>
+        <button type="button" class="v39-mini" data-a="copy"><i class="fa-regular fa-copy"></i> Copiar coordenadas</button></div>`;
+    box.hidden = false;
+    box.querySelector('.v39-x').onclick = () => { sel = null; $('v39-q').value = ''; paintDest(); };
+    box.querySelector('[data-a=map]').onclick = () => verEnMapa(true);
+    box.querySelector('[data-a=copy]').onclick = () => {
+      const t = `${f6(sel.lat)}, ${f6(sel.lon)}`;
+      (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Coordenadas copiadas: ' + t), () => toast(t));
+    };
+  }
+  function verEnMapa(scroll) {
+    const m = getMap(); if (!m || !sel) return;
+    m.setView([sel.lat, sel.lon], Math.max(m.getZoom() || 0, 15));
+    let found = null;
+    try { layer.eachLayer(l => { if (!found && l.getLatLng) { const ll = l.getLatLng(); if (Math.abs(ll.lat - sel.lat) < 1e-6 && Math.abs(ll.lng - sel.lon) < 1e-6) found = l; } }); } catch (e) {}
+    if (found) setTimeout(() => found.openPopup(), 250);
+    if (scroll) $('map-canvas')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  /* =====================================================================
+     2) REGISTRAR MI POSICIÓN · cola local + Supabase
+     ===================================================================== */
+  const T = 'mdz_senal_reportes', QK = 'mdz_v39_cola', NK = 'mdz_v39_nombre';
+  const TIPOS = {
+    SIN_SENAL: { t: 'Aquí no tengo señal', c: '#ef4444', i: 'fa-signal', x: 'slash' },
+    PERDI_COBERTURA: { t: 'Aquí perdí cobertura', c: '#f97316', i: 'fa-tower-broadcast' },
+    SENAL_DEBIL: { t: 'Señal débil / se corta', c: '#eab308', i: 'fa-wifi' },
+    SENAL_BUENA: { t: 'Aquí hay buena señal', c: '#22c55e', i: 'fa-circle-check' },
+    OTRO: { t: 'Otro problema', c: '#94a3b8', i: 'fa-circle-question' }
+  };
+  const cola = () => { try { const a = JSON.parse(localStorage.getItem(QK) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+  const setCola = a => { try { localStorage.setItem(QK, JSON.stringify(a.slice(-300))); } catch (e) {} paintPend(); };
+  const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = crypto.getRandomValues(new Uint8Array(1))[0] & 15; return (c === 'x' ? r : (r & 3) | 8).toString(16); }));
+  function paintPend() {
+    const n = cola().length, b = $('v39-pend'); if (!b) return;
+    b.hidden = !n; b.textContent = n ? `${n} por enviar` : '';
+    $('v39-reg')?.classList.toggle('pend', !!n);
+  }
+
+  let pos = null, posWatch = null, tipo = null;
+  function sheetEl() {
+    let s = $('v39-sheet'); if (s) return s;
+    s = document.createElement('div'); s.id = 'v39-sheet'; s.setAttribute('role', 'dialog'); s.setAttribute('aria-modal', 'true'); s.setAttribute('aria-labelledby', 'v39-sh-t');
+    s.innerHTML = `<div class="v39-card">
+      <div class="v39-sh-h"><h3 id="v39-sh-t"><i class="fa-solid fa-location-dot"></i> Registrar mi posición</h3><button type="button" class="v39-x" data-close aria-label="Cerrar">✕</button></div>
+      <div id="v39-gps" class="v39-gps"></div>
+      <p class="v39-q">¿Qué pasa aquí?</p>
+      <div class="v39-tipos">${Object.entries(TIPOS).map(([k, v]) => `<button type="button" data-t="${k}" style="--c:${v.c}"><i class="fa-solid ${v.i}"></i><span>${v.t}</span></button>`).join('')}</div>
+      <details class="v39-more"><summary>Agregar nota o mi nombre (opcional)</summary>
+        <label>Tu nombre<input id="v39-nom" maxlength="80" autocomplete="name" placeholder="Ej: Juan"></label>
+        <label>Nota<textarea id="v39-nota" maxlength="500" rows="2" placeholder="Ej: Claro sin señal desde el puente"></textarea></label>
+      </details>
+      <button type="button" id="v39-save" class="v39-save" disabled>Guardar</button>
+      <p id="v39-net" class="v39-net"></p></div>`;
+    document.body.appendChild(s);
+    s.addEventListener('click', e => {
+      if (e.target === s || e.target.closest('[data-close]')) return closeSheet();
+      const b = e.target.closest('button[data-t]');
+      if (b) { tipo = b.dataset.t; s.querySelectorAll('button[data-t]').forEach(x => x.classList.toggle('on', x === b)); canSave(); }
+      if (e.target.closest('[data-retry]')) startGps();
+      if (e.target.closest('[data-ref]')) { try { pos = { lat: gpsRefLat, lon: gpsRefLon, acc: null, ref: true }; } catch (er) {} paintGps(); }
+    });
+    s.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+    $('v39-save').addEventListener('click', guardar);
+    return s;
+  }
+  function openSheet() {
+    const s = sheetEl(); tipo = null; pos = null;
+    s.querySelectorAll('button[data-t]').forEach(x => x.classList.remove('on'));
+    $('v39-nota').value = ''; try { $('v39-nom').value = localStorage.getItem(NK) || ''; } catch (e) {}
+    $('v39-net').textContent = navigator.onLine ? '' : 'Sin internet ahora mismo: se guardará en este celular y se enviará solo cuando vuelva la señal.';
+    s.classList.add('on'); document.body.classList.add('v39-modal');
+    startGps(); canSave();
+    setTimeout(() => s.querySelector('button[data-t]')?.focus(), 50);
+  }
+  function closeSheet() {
+    const s = $('v39-sheet'); if (s) s.classList.remove('on'); document.body.classList.remove('v39-modal');
+    if (posWatch !== null) { try { navigator.geolocation.clearWatch(posWatch); } catch (e) {} posWatch = null; }
+    $('v39-reg')?.focus();
+  }
+  function startGps() {
+    if (posWatch !== null) { try { navigator.geolocation.clearWatch(posWatch); } catch (e) {} posWatch = null; }
+    const me = myPos();
+    if (me && Date.now() - (me.t || 0) < 60e3) pos = { lat: me.lat, lon: me.lon, acc: me.acc };
+    if (!navigator.geolocation || !window.isSecureContext) { gpsErr({ code: -1 }); return; }
+    paintGps('busy');
+    // vigila unos segundos para quedarse con la lectura más precisa
+    posWatch = navigator.geolocation.watchPosition(p => {
+      const c = p.coords, n = { lat: c.latitude, lon: c.longitude, acc: Math.round(c.accuracy || 0) };
+      if (!pos || pos.ref || pos.acc == null || n.acc <= pos.acc || n.acc < 30) pos = n;
+      paintGps(); canSave();
+    }, gpsErr, { enableHighAccuracy: true, timeout: 25000, maximumAge: 5000 });
+  }
+  function gpsErr(err) {
+    if (pos) { paintGps(); canSave(); return; }
+    const c = err && err.code;
+    const m = c === -1 ? 'Este navegador no puede leer el GPS (se necesita https).'
+      : c === 1 ? 'Falta dar permiso de ubicación: toca el candado de la barra de arriba → Ubicación → Permitir.'
+      : 'No se pudo leer el GPS. Activa la ubicación del celular y vuelve a intentar.';
+    let hasRef = false; try { hasRef = gpsRefLat !== null; } catch (e) {}
+    $('v39-gps').innerHTML = `<span class="bad"><i class="fa-solid fa-triangle-exclamation"></i> ${m}</span>
+      <span class="v39-row2"><button type="button" class="v39-mini" data-retry>Intentar de nuevo</button>${hasRef ? '<button type="button" class="v39-mini" data-ref>Usar el punto marcado en el mapa</button>' : ''}</span>`;
+    canSave();
+  }
+  function paintGps(state) {
+    const g = $('v39-gps'); if (!g) return;
+    if (!pos) { g.innerHTML = '<span class="busy"><span class="v39-spin"></span> Buscando tu ubicación… (sal a un lugar abierto si tarda)</span>'; return; }
+    const acc = pos.ref ? 'punto marcado en el mapa' : `precisión ±${pos.acc} m${pos.acc > 100 ? ' (baja, espera unos segundos)' : ''}`;
+    g.innerHTML = `<span class="ok"><i class="fa-solid fa-location-crosshairs"></i> Ubicación lista: ${pos.lat.toFixed(5)}, ${pos.lon.toFixed(5)}<small>${acc}</small></span>`;
+  }
+  function canSave() { const b = $('v39-save'); if (!b) return; b.disabled = !(pos && tipo); b.textContent = !tipo ? 'Elige una opción de arriba' : !pos ? 'Esperando el GPS…' : 'Guardar'; }
+  function redInfo() {
+    const c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    const t = c && (c.effectiveType || c.type) ? String(c.effectiveType || c.type) : '';
+    return (navigator.onLine ? t : 'sin conexión' + (t ? ' (' + t + ')' : '')).slice(0, 40) || null;
+  }
+  async function guardar() {
+    if (!(pos && tipo)) return;
+    const nombre = ($('v39-nom').value || '').trim().slice(0, 80), nota = ($('v39-nota').value || '').trim().slice(0, 500);
+    try { localStorage.setItem(NK, nombre); } catch (e) {}
+    const r = { client_id: uuid(), tipo, lat: +pos.lat.toFixed(7), lon: +pos.lon.toFixed(7), precision_m: pos.acc == null ? null : Math.min(100000, pos.acc),
+      nota: nota || null, nombre: nombre || null, red: redInfo(), sin_internet: !navigator.onLine, registrado_en: new Date().toISOString() };
+    setCola([...cola(), r]);
+    closeSheet();
+    drawLayer();
+    const ok = await flush();
+    toast(ok ? `✓ Guardado: ${TIPOS[tipo].t}` : '✓ Guardado en este celular. Se enviará solo cuando vuelva la señal.');
+  }
+  let flushing = false, sqlWarned = false;
+  async function flush() {
+    if (flushing) return false;
+    const q = cola(); if (!q.length) return true;
+    const c = sb(); if (!c || !logged() || !navigator.onLine) return false;
+    flushing = true;
+    try {
+      let rest = q.slice();
+      for (const r of q) {
+        let error = null;
+        try { ({ error } = await c.from(T).insert(r)); } catch (e) { error = { message: String(e) }; }
+        const code = error && String(error.code || '');
+        if (!error || code === '23505') { rest = rest.filter(x => x.client_id !== r.client_id); continue; }
+        if (/^(23514|22|23502)/.test(code)) { console.warn('[v39] registro descartado (dato inválido)', r, error); rest = rest.filter(x => x.client_id !== r.client_id); continue; }
+        if (code === '42P01' || code === 'PGRST205' || /schema cache|does not exist/i.test(error.message || '')) {
+          if (!sqlWarned) { sqlWarned = true; toast('Falta ejecutar el SQL v39 en Supabase: los registros quedan guardados en este equipo'); }
+        } else console.warn('[v39] no se pudo enviar, se reintenta luego:', error.message || error);
+        break;
+      }
+      setCola(rest);
+      if (rest.length < q.length) loadServer(true);
+      return rest.length === 0;
+    } finally { flushing = false; }
+  }
+  window.addEventListener('online', () => setTimeout(flush, 1500));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) flush(); });
+  setInterval(flush, 45e3);
+
+  /* ---------- capa "Zonas de señal" ---------- */
+  let server = [], senalLayer = null, lastLoad = 0;
+  async function loadServer(force) {
+    const c = sb(); if (!c || !logged()) return;
+    if (!force && Date.now() - lastLoad < 20e3) return;
+    lastLoad = Date.now();
+    const desde = new Date(Date.now() - 180 * 864e5).toISOString();
+    const { data, error } = await c.from(T).select('id,tipo,lat,lon,precision_m,nota,nombre,red,sin_internet,registrado_en,creado_email')
+      .gte('registrado_en', desde).order('registrado_en', { ascending: false }).limit(2000);
+    if (error) { if (!/schema cache|does not exist/i.test(error.message || '')) console.warn('[v39] capa de señal:', error.message); return; }
+    server = data || [];
+    drawLayer();
+  }
+  const fecha = s => { try { return new Date(s).toLocaleString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { return s; } };
+  function popup(r, pend) {
+    const t = TIPOS[r.tipo] || TIPOS.OTRO, quien = r.nombre ? esc(r.nombre) + (r.creado_email ? ` <span class="mut">(${esc(String(r.creado_email).replace('@mdz.local', ''))})</span>` : '') : esc(String(r.creado_email || 'este equipo').replace('@mdz.local', ''));
+    return `<div class="v39-pop"><b style="color:${t.c}">${t.t}</b>${pend ? '<span class="v39-tag">Pendiente de enviar</span>' : ''}
+      <table><tr><td>Fecha</td><td>${esc(fecha(r.registrado_en))}</td></tr><tr><td>Registró</td><td>${quien}</td></tr>
+      ${r.precision_m != null ? `<tr><td>Precisión</td><td>±${esc(r.precision_m)} m</td></tr>` : ''}
+      ${r.red ? `<tr><td>Red</td><td>${esc(r.red)}${r.sin_internet ? ' · sin internet' : ''}</td></tr>` : (r.sin_internet ? '<tr><td>Red</td><td>sin internet</td></tr>' : '')}
+      ${r.nota ? `<tr><td>Nota</td><td>${esc(r.nota)}</td></tr>` : ''}</table>
+      ${navButtons(r.lat, r.lon, t.t, true)}
+      ${isDev() && !pend && r.id ? `<button type="button" class="v39-del" data-del="${esc(r.id)}"><i class="fa-solid fa-trash"></i> Borrar registro</button>` : ''}</div>`;
+  }
+  function drawLayer() {
+    const m = getMap(); if (!m || !window.L) return;
+    if (!senalLayer) senalLayer = L.layerGroup();
+    senalLayer.clearLayers();
+    const on = $('v39-capa') ? $('v39-capa').checked : true;
+    const pend = cola(), all = [...server.map(r => [r, false]), ...pend.map(r => [r, true])];
+    if ($('v39-capa-n')) $('v39-capa-n').textContent = `(${server.length + pend.length})`;
+    if (!on) { if (m.hasLayer(senalLayer)) m.removeLayer(senalLayer); return; }
+    all.forEach(([r, p]) => {
+      const t = TIPOS[r.tipo] || TIPOS.OTRO;
+      L.circleMarker([r.lat, r.lon], { radius: 8, color: '#0b0f17', weight: 2, fillColor: t.c, fillOpacity: .95, dashArray: p ? '3 3' : null, className: 'v39-mk' + (p ? ' pend' : '') })
+        .bindPopup(popup(r, p), { maxWidth: 300 }).addTo(senalLayer);
+    });
+    if (!m.hasLayer(senalLayer)) senalLayer.addTo(m);
+  }
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('.v39-del'); if (!b) return;
+    if (!confirm('¿Borrar este registro de señal?')) return;
+    const { error } = await sb().from(T).delete().eq('id', +b.dataset.del);
+    if (error) { toast('No se pudo borrar: ' + (error.message || '')); return; }
+    server = server.filter(r => String(r.id) !== b.dataset.del); try { getMap().closePopup(); } catch (er) {} drawLayer(); toast('Registro borrado');
+  });
+  async function exportXls() {
+    const rows = [...cola().map(r => [r, 'Pendiente']), ...server.map(r => [r, 'Enviado'])].map(([r, st]) => ({
+      'Fecha': fecha(r.registrado_en), 'Qué pasa': (TIPOS[r.tipo] || TIPOS.OTRO).t, 'Latitud': r.lat, 'Longitud': r.lon,
+      'Precisión (m)': r.precision_m, 'Registró': r.nombre || '', 'Cuenta': String(r.creado_email || '').replace('@mdz.local', ''),
+      'Red': r.red || '', 'Sin internet': r.sin_internet ? 'Sí' : 'No', 'Nota': r.nota || '', 'Estado': st,
+      'Google Maps': `https://www.google.com/maps?q=${f6(r.lat)},${f6(r.lon)}`
+    }));
+    if (!rows.length) { toast('Aún no hay registros'); return; }
+    try {
+      const X = window.XLSX; const ws = X.utils.json_to_sheet(rows), wb = X.utils.book_new();
+      ws['!cols'] = [18, 22, 11, 11, 10, 16, 14, 12, 10, 40, 10, 44].map(w => ({ wch: w }));
+      X.utils.book_append_sheet(wb, ws, 'Zonas de señal'); X.writeFile(wb, `Zonas_de_senal_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    } catch (e) { toast('No se pudo crear el Excel'); }
+  }
+
+  /* ---------- enganches con el mapa y la sesión ---------- */
+  const _render = window.renderMap;
+  if (typeof _render === 'function') window.renderMap = function () { const r = _render.apply(this, arguments); try { drawLayer(); loadServer(); } catch (e) {} return r; };
+  // Ficha de la antena (cuenta HUNTER): Google Maps, Waze u otra app
+  const _popup = window.popupHtml;
+  if (typeof _popup === 'function') window.popupHtml = function (i) {
+    const h = _popup.apply(this, arguments);
+    if (role() !== 'rastreador' || !i || !isFinite(i.lat)) return h;
+    return h.replace(/<a class="v28-route"[\s\S]*?<\/a>/, navButtons(i.lat, i.lon, i.punto, true));
+  };
+  const _applyUI = window.applySessionRoleUI;
+  if (typeof _applyUI === 'function') window.applySessionRoleUI = function () { const r = _applyUI.apply(this, arguments); setTimeout(afterRole, 0); return r; };
+  const _signOut = window.signOutHunterSupabase;
+  if (typeof _signOut === 'function') window.signOutHunterSupabase = async function () { server = []; lastLoad = 0; try { drawLayer(); } catch (e) {} document.body.classList.remove('v39-acc', 'v39-dev'); return _signOut.apply(this, arguments); };
+  function afterRole() {
+    const dev = logged() && isDev();
+    document.body.classList.toggle('v39-dev', dev);
+    document.body.classList.toggle('v39-acc', dev);
+    const x = $('v39-xls'); if (x) x.hidden = !(logged() && ['dev', 'gerencia', 'noc'].includes(role()));
+    if (logged()) { flush(); loadServer(true); }
+  }
+  setInterval(() => {
+    const dev = logged() && isDev(); if (document.body.classList.contains('v39-acc') !== dev) afterRole();
+    // la capa se dibuja aunque el mapa se haya creado antes de cargar este bloque; se refresca cada 2 min
+    const m = getMap();
+    if (m && logged()) { if (!senalLayer || ($('v39-capa')?.checked && !m.hasLayer(senalLayer))) drawLayer(); if (Date.now() - lastLoad > 120e3) loadServer(true); }
+  }, 3000);
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', buildBar); else buildBar();
+  if (logged()) afterRole();
+  window.__mdzV39 = { buscar, flush, loadServer, cola, openSheet };
+})();
+
+} catch (e) { console.error("[HUNTER] falló el bloque hunter-v39-js", e); }

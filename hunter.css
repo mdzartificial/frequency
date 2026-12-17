@@ -4810,4 +4810,132 @@ html.lite body:not(.hunter-preauth) .frame { will-change: auto !important; }
 #v38-bk-modal .v38-log .warn { color: #fbbf24; }
 #v38-bk-modal .v38-log .ok { color: #34d399; font-weight: 700; }
 #v38-bk-modal .v38-row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+/* ===================== HUNTER CORE v39 ===================== */
+/* 1) barra "Ir a un punto" + registrar posición */
+#v39-bar { padding: 10px 16px 8px; border-bottom: 1px solid rgba(255,255,255,.06); display: flex; flex-direction: column; gap: 8px; }
+#v39-bar .v39-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.v39-search { position: relative; flex: 1 1 320px; min-width: 0; display: flex; align-items: center; }
+.v39-search > i { position: absolute; left: 14px; color: var(--accent, #38bdf8); font-size: 15px; pointer-events: none; z-index: 1; }
+html body #v39-q { width: 100%; height: 48px; padding: 0 44px 0 42px !important; font-size: 16px !important; font-weight: 600; border-radius: 12px !important;
+  background: rgba(3,6,12,.75) !important; border: 1.5px solid rgba(var(--sk, 56,189,248), .55) !important; color: #fff !important; outline: none; -webkit-appearance: none; appearance: none; }
+html body #v39-q::placeholder { color: #94a3b8; font-weight: 500; }
+html body #v39-q:focus { border-color: rgb(var(--sk, 56,189,248)) !important; box-shadow: 0 0 0 3px rgba(var(--sk, 56,189,248), .18); }
+#v39-q::-webkit-search-cancel-button { display: none; }
+#v39-q-x { position: absolute; right: 6px; width: 36px; height: 36px; border-radius: 10px; color: #cbd5e1; background: rgba(255,255,255,.06); border: 0; font-size: 15px; cursor: pointer; }
+#v39-res { display: none; position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 1200; max-height: 60vh; overflow-y: auto;
+  background: #0d121c; border: 1px solid rgba(255,255,255,.16); border-radius: 12px; box-shadow: 0 18px 40px rgba(0,0,0,.55); padding: 4px; }
+#v39-res.on { display: block; }
+#v39-res button { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; width: 100%; text-align: left; padding: 11px 12px; border-radius: 9px; background: none; border: 0; color: #e2e8f0; cursor: pointer; min-height: 52px; }
+#v39-res button:hover, #v39-res button:focus { background: rgba(var(--sk, 56,189,248), .14); outline: none; }
+#v39-res b { font-size: 15px; font-weight: 700; }
+#v39-res em { font-style: normal; font-size: 13px; color: #6ee7b7; font-weight: 700; align-self: center; grid-row: span 2; }
+#v39-res small { font-size: 12px; color: #94a3b8; }
+#v39-res .v39-rh, #v39-res .v39-empty { padding: 8px 12px; font-size: 12px; color: #94a3b8; }
+#v39-res .v39-rh { text-transform: uppercase; letter-spacing: .06em; font-weight: 700; }
 
+.v39-reg { display: inline-flex; align-items: center; gap: 8px; height: 48px; padding: 0 18px; border-radius: 12px; font-size: 15px; font-weight: 800; cursor: pointer;
+  color: #fff; background: linear-gradient(135deg, #10b981, #059669); border: 0; box-shadow: 0 6px 18px rgba(16,185,129,.28); white-space: nowrap; }
+.v39-reg:hover { filter: brightness(1.08); }
+.v39-reg i { font-size: 17px; }
+.v39-reg b { font-size: 11px; font-weight: 800; background: #f59e0b; color: #1f1300; border-radius: 99px; padding: 2px 8px; }
+.v39-reg.pend { background: linear-gradient(135deg, #0ea5a0, #0b7f7b); }
+
+#v39-dest { border: 1.5px solid rgba(var(--sk, 56,189,248), .45); background: rgba(var(--sk, 56,189,248), .07); border-radius: 14px; padding: 12px; }
+.v39-dh { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+.v39-dh b { display: block; font-size: 17px; color: #fff; }
+.v39-dh small { display: block; color: #94a3b8; font-size: 12px; margin-top: 2px; font-family: ui-monospace, monospace; }
+.v39-x { width: 36px; height: 36px; border-radius: 10px; border: 0; background: rgba(255,255,255,.08); color: #e2e8f0; font-size: 15px; cursor: pointer; flex: none; }
+.v39-hint { margin: 10px 0 6px; font-size: 13px; color: #cbd5e1; font-weight: 600; }
+.v39-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.v39-nav a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 64px; padding: 8px 6px; border-radius: 12px;
+  font-size: 14px; font-weight: 800; text-decoration: none !important; color: #fff !important; text-align: center; line-height: 1.15; }
+.v39-nav a i { font-size: 22px; }
+.v39-nav a.gm { background: #1a73e8; }
+.v39-nav a.wz { background: #33ccff; color: #05202b !important; }
+.v39-nav a.ot { background: #334155; }
+.v39-nav a:active { transform: scale(.97); }
+.v39-nav.sm { margin-top: 8px; gap: 5px; }
+.v39-nav.sm a { min-height: 44px; font-size: 11px; border-radius: 9px; }
+.v39-nav.sm a i { font-size: 15px; }
+.v39-row2 { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.v39-mini { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; min-height: 38px; border-radius: 10px; font-size: 13px; font-weight: 700; cursor: pointer;
+  background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.14); color: #e2e8f0; }
+.v39-mini:hover { background: rgba(255,255,255,.12); }
+.v39-tools { font-size: 12px; color: #cbd5e1; }
+.v39-chk { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; cursor: pointer; }
+.v39-chk input { width: 18px; height: 18px; accent-color: #10b981; }
+.v39-chk span { color: #94a3b8; font-weight: 600; }
+.v39-leg { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: #94a3b8; }
+.v39-leg i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--c); margin-right: -6px; box-shadow: 0 0 0 2px #0b0f17; }
+.v39-tools .v39-mini { padding: 5px 10px; min-height: 30px; font-size: 12px; margin-left: auto; }
+
+/* 2) hoja "Registrar mi posición" */
+#v39-sheet { position: fixed; inset: 0; z-index: 10050; display: none; align-items: center; justify-content: center; background: rgba(2,6,12,.72); padding: 16px; }
+#v39-sheet.on { display: flex; }
+#v39-sheet .v39-card { width: min(480px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; background: #0f1620; border: 1px solid rgba(255,255,255,.14); border-radius: 18px;
+  padding: 16px; box-shadow: 0 30px 80px rgba(0,0,0,.6); color: #e2e8f0; }
+.v39-sh-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.v39-sh-h h3 { margin: 0; font-size: 19px; font-weight: 800; color: #fff; }
+.v39-sh-h h3 i { color: #10b981; }
+.v39-gps { margin: 12px 0 4px; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.05); font-size: 14px; display: flex; flex-direction: column; gap: 6px; }
+.v39-gps .ok { color: #6ee7b7; font-weight: 700; } .v39-gps .ok small { display: block; color: #94a3b8; font-weight: 500; font-size: 12px; margin-top: 2px; }
+.v39-gps .busy { color: #cbd5e1; display: flex; align-items: center; gap: 8px; } .v39-gps .bad { color: #fca5a5; font-weight: 600; }
+.v39-spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255,255,255,.2); border-top-color: #10b981; animation: v39spin .8s linear infinite; flex: none; }
+html.lite .v39-spin { animation-duration: .8s !important; }
+@keyframes v39spin { to { transform: rotate(360deg); } }
+.v39-q { margin: 12px 0 8px; font-size: 15px; font-weight: 700; color: #fff; }
+.v39-tipos { display: grid; gap: 8px; }
+.v39-tipos button { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 14px; border-radius: 12px; font-size: 16px; font-weight: 700; text-align: left; cursor: pointer;
+  background: rgba(255,255,255,.04); border: 2px solid rgba(255,255,255,.12); color: #f1f5f9; }
+.v39-tipos button i { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--c); color: #0b0f17; font-size: 15px; flex: none; }
+.v39-tipos button.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 18%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--c) 35%, transparent); }
+.v39-tipos button.on::after { content: "✓"; margin-left: auto; color: var(--c); font-size: 20px; font-weight: 900; }
+.v39-more { margin-top: 10px; font-size: 13px; }
+.v39-more summary { cursor: pointer; color: #93c5fd; font-weight: 700; padding: 6px 0; }
+.v39-more label { display: block; margin-top: 8px; color: #94a3b8; font-weight: 600; }
+html body .v39-more :is(input, textarea) { display: block; width: 100%; margin-top: 4px; padding: 10px 12px !important; font-size: 16px !important; border-radius: 10px !important;
+  background: rgba(3,6,12,.8) !important; border: 1px solid rgba(255,255,255,.16) !important; color: #fff !important; }
+.v39-save { width: 100%; margin-top: 14px; height: 56px; border-radius: 14px; border: 0; font-size: 18px; font-weight: 900; cursor: pointer; color: #fff; background: linear-gradient(135deg, #10b981, #059669); }
+.v39-save:disabled { background: #273241; color: #94a3b8; cursor: not-allowed; font-size: 15px; font-weight: 700; }
+.v39-net { margin: 8px 0 0; font-size: 12px; color: #fcd34d; }
+.v39-net:empty { display: none; }
+
+/* capa del mapa */
+.v39-pop b { font-size: 14px; }
+.v39-pop table { margin-top: 6px; border-collapse: collapse; font-size: 12px; }
+.v39-pop td { padding: 2px 8px 2px 0; vertical-align: top; }
+.v39-pop td:first-child { color: #64748b; white-space: nowrap; }
+.v39-pop .mut { color: #64748b; }
+.v39-tag { margin-left: 6px; font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 99px; background: #f59e0b; color: #1f1300; }
+.v39-del { margin-top: 8px; font-size: 12px; font-weight: 700; color: #ef4444; background: none; border: 1px solid rgba(239,68,68,.4); border-radius: 8px; padding: 5px 10px; cursor: pointer; }
+
+#v39-bar [hidden], #v39-sheet [hidden] { display: none !important; }
+/* cuenta HUNTER (rastreador): más grande y sin distracciones (el buscador ya acepta coordenadas) */
+body[data-rol="rastreador"] :is(#btn-gps-mode, #gps-manual-lat, #gps-manual-lon, #gps-active-coord-label, button[onclick="setGpsFromInputs()"]) { display: none !important; }
+body[data-rol="rastreador"] #v39-bar { padding-top: 12px; }
+body[data-rol="rastreador"] .v39-tools .v39-leg { display: none; }
+
+@media (max-width: 760px) {
+  #v39-bar { padding: 8px 8px 6px; }
+  .v39-search { flex-basis: 100%; }
+  .v39-reg { width: 100%; justify-content: center; }
+  .v39-tools .v39-leg { display: none; }
+  #v39-sheet { align-items: flex-end; padding: 0; }
+  #v39-sheet .v39-card { border-radius: 18px 18px 0 0; max-height: 92vh; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+}
+
+/* 3) tema Ejecutivo con color de acento elegido (solo cuenta dev) */
+html body.tema-ejecutivo.v39-acc:not(.hunter-preauth) {
+  --accent: rgb(var(--sk)); --accent-soft: rgba(var(--sk), .14); --accent-glow: rgba(var(--sk), .25); --accent-a: var(--sk); --accent-b: var(--sk);
+}
+html body.tema-ejecutivo.v39-acc:not(.hunter-preauth) .frame { border-color: rgba(var(--sk), .22) !important; }
+html body.tema-ejecutivo.v39-acc:not(.hunter-preauth) .rail button.on { background: rgba(var(--sk), .16) !important; border-color: rgba(var(--sk), .6) !important; }
+html body.tema-ejecutivo.v39-acc:not(.hunter-preauth) .rail button.on::before { background: rgb(var(--sk)) !important; }
+html body.tema-ejecutivo.v39-acc:not(.hunter-preauth) :is(input, textarea, select, .sel):focus { border-color: rgb(var(--sk)) !important; }
+html body.tema-ejecutivo.v39-acc:not(.hunter-preauth) .btn { background: rgb(var(--sk)) !important; color: var(--skt, #fff) !important; }
+html body.tema-ejecutivo.v39-acc:not(.hunter-preauth) .btn:hover { background: rgb(var(--sk)) !important; filter: brightness(.9); }
+html body.tema-ejecutivo.v39-acc:not(.hunter-preauth) :is(.text-sky-300, .text-sky-400) { color: rgb(var(--sk)) !important; }
+html body.tema-ejecutivo.v39-acc:not(.hunter-preauth) :is(.panel, .card) { border-color: rgba(var(--sk), .12) !important; }
+html body.tema-ejecutivo.v39-acc:not(.hunter-preauth) h2 { border-color: rgba(var(--sk), .4); }
+/* el botón de alternar colores del riel solo sirve a la cuenta dev */
+html body:not(.v39-dev):not(.hunter-preauth) .rail button[onclick="toggleAccent()"] { display: none !important; }
