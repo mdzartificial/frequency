@@ -1,5 +1,5 @@
-/* HUNTER CORE v39 · código de la app (antes estaba dentro de index.html). No editar a mano: se genera con build38.py */
-window.__mdzBuild = "v39";
+/* HUNTER CORE v40 · código de la app (antes estaba dentro de index.html). No editar a mano: se genera con build38.py */
+window.__mdzBuild = "v40";
 /* ===== núcleo ===== */
 
     const HUNTER_SUPABASE_URL = "https://uswtlvzyrujjjmbsbnmj.supabase.co";
@@ -13048,7 +13048,7 @@ try {
         `En el periodo se hicieron ${plural(vis.length, 'visita')}, ${vis.length > visPrev.length ? 'más' : vis.length < visPrev.length ? 'menos' : 'las mismas'} que en el periodo anterior (${visPrev.length}).${venc.length ? ` Para ponerse al día hay que atender ${plural(venc.length + cl('SIN'), 'antena')}.` : ''}`,
         vis.length ? `Solo el ${pc(full, vis.length)} % de las visitas tiene el checklist completo. Una visita sin checklist completo no demuestra qué se revisó, por eso conviene exigirlo antes de marcarla como completada.` : 'No hubo visitas en el periodo, así que no se puede medir la calidad del checklist.'];
       const FU = [['Plan de mantenimiento (Supabase)', `${nf(rows.length)} registros · última actualización ${fdate(rows.reduce((m, x) => String(x.updated_at || '') > m ? String(x.updated_at) : m, '').slice(0, 10))}`], ['Inventario de antenas cargado en el tablero', A.length ? `${A.length} antenas fijas` : 'No estaba cargado al generar el informe'], ['Frecuencia configurada', `${freq} días entre visitas`]];
-      return { alcance: `${N} antenas fijas · ciclo ${ciclo} · frecuencia ${freq} días`, kpis, explica: EX, fuentes: FU, resumen: res, figs, analisis: { h, r, a }, tablas, aviso: A.length ? '' : 'El inventario no estaba cargado: se usaron solo las antenas registradas en mantenimiento.' };
+      return { _mt: { items, vis, freq, ciclo, CH, N, hoy: t }, alcance: `${N} antenas fijas · ciclo ${ciclo} · frecuencia ${freq} días`, kpis, explica: EX, fuentes: FU, resumen: res, figs, analisis: { h, r, a }, tablas, aviso: A.length ? '' : 'El inventario no estaba cargado: se usaron solo las antenas registradas en mantenimiento.' };
     }
   };
 
@@ -13704,7 +13704,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
     const { P, list, o, fallos } = ST.last, html = documento(list, P, o);
     ST.html = html;
     ov.innerHTML = `<div class="v37-bar"><div class="v37-bt"><i class="fa-solid fa-file-lines"></i><span>${esc(list.length > 1 ? 'Informe consolidado' : list[0].mod.titulo)} · ${esc(P.corto)}</span></div>
-      <div class="v37-ba"><button type="button" class="v37-b pri" data-pdf><i class="fa-solid fa-file-pdf"></i>Guardar PDF / Imprimir</button><button type="button" class="v37-b" data-xl title="${list.some(x => x.k === 'noc') ? 'Disponibilidad sale en su Tablero Ejecutivo' : ''}"><i class="fa-solid fa-file-excel"></i>${list.length === 1 && list[0].k === 'noc' ? 'Excel ejecutivo' : 'Excel'}</button><button type="button" class="v37-b" data-tab title="Abrir en una pestaña nueva"><i class="fa-solid fa-up-right-from-square"></i><span class="v37-hm">Pestaña</span></button><button type="button" class="v37-b" data-edit><i class="fa-solid fa-sliders"></i><span class="v37-hm">Cambiar</span></button><button type="button" class="v37-b ghost" data-close aria-label="Cerrar">✕</button></div></div>
+      <div class="v37-ba"><button type="button" class="v37-b pri" data-pdf><i class="fa-solid fa-file-pdf"></i>Guardar PDF / Imprimir</button><button type="button" class="v37-b" data-xl title="${list.some(x => x.k === 'noc') ? 'Disponibilidad sale en su Tablero Ejecutivo' : ''}"><i class="fa-solid fa-file-excel"></i>${list.length === 1 && list[0].k === 'noc' ? 'Excel ejecutivo' : 'Excel'}</button><button type="button" class="v37-b" data-tex title="ZIP con el informe en LaTeX (.tex + gráficas) para subir a Overleaf"><i class="fa-solid fa-leaf"></i>Overleaf</button><button type="button" class="v37-b" data-tab title="Abrir en una pestaña nueva"><i class="fa-solid fa-up-right-from-square"></i><span class="v37-hm">Pestaña</span></button><button type="button" class="v37-b" data-edit><i class="fa-solid fa-sliders"></i><span class="v37-hm">Cambiar</span></button><button type="button" class="v37-b ghost" data-close aria-label="Cerrar">✕</button></div></div>
       ${fallos.length ? `<div class="v37-m warn" style="margin:6px 12px 0">${esc(fallos.join(' · '))}</div>` : ''}
       <iframe class="v37-if" title="Vista previa del informe"></iframe>`;
     ov.classList.remove('hidden'); document.body.classList.add('v37-open');
@@ -13754,7 +13754,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
   new MutationObserver(tick).observe(document.body, { childList: true, subtree: true }); tick();
   const sv = window.setView; if (typeof sv === 'function') { window.setView = function (v) { const r = sv.apply(this, arguments); tick(); return r; }; }
 
-  window.__mdzV37 = { abrir, B, periodo, construir, documento, excel, can };
+  window.__mdzV37 = { abrir, B, periodo, construir, documento, excel, can, ST };
 })();
 
 } catch (e) { console.error("[HUNTER] falló el bloque hunter-v37-js", e); }
@@ -14449,3 +14449,496 @@ try {
 })();
 
 } catch (e) { console.error("[HUNTER] falló el bloque hunter-v39-js", e); }
+/* ===== hunter-v40-js ===== */
+try {
+/* =====================================================================
+   v40 · EXPORTAR A OVERLEAF (.tex)
+   En la vista previa de cualquier informe v37 aparece el botón "Overleaf".
+   Descarga un ZIP con main.tex + estilo.tex + figuras/*.png + logo.png + LEEME.txt,
+   listo para subir a Overleaf (pdfLaTeX). Usa el informe YA armado en la vista
+   previa: no hace ninguna consulta extra a Supabase.
+   El informe de Mantenimiento trae capítulos propios: metodología y protocolo,
+   estado por sector, matriz de checklist, programación sugerida y una ficha
+   técnica por torre visitada.
+   ===================================================================== */
+(() => {
+  'use strict';
+  if (window.__mdzV40) return;
+  const V = window.__mdzV37;
+  if (!V || !V.ST) { console.warn('[HUNTER] v40: no encontré el módulo de informes v37'); return; }
+  const toast = m => { try { showToast(m); } catch (e) { console.log(m); } };
+
+  /* ---------------- formatos (iguales a v37) ---------------- */
+  const limaNow = () => new Date(Date.now() - 5 * 3600e3);
+  const isoD = d => d.toISOString().slice(0, 10);
+  const hoyS = () => isoD(limaNow());
+  const pd = s => { const m = String(s || '').slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null; };
+  const addD = (s, n) => isoD(new Date(pd(s).getTime() + n * 864e5));
+  const fdate = s => { const d = String(s || '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d.split('-').reverse().join('/') : (s || '—'); };
+  const nf = (v, d = 0) => v == null || !isFinite(v) ? '—' : Number(v).toLocaleString('es-PE', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const pc = (a, b) => b ? Math.round(a / b * 1000) / 10 : 0;
+  const DSEM = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+
+  /* ---------------- texto → LaTeX seguro ---------------- */
+  const UM = { '≤': '$\\leq$', '≥': '$\\geq$', '▲': '$\\blacktriangle$', '▼': '$\\blacktriangledown$', '→': '$\\rightarrow$', '←': '$\\leftarrow$', '⇄': '$\\rightleftarrows$', '·': '\\textperiodcentered{}', '…': '\\ldots{}', '•': '\\textbullet{}',
+    '✓': '\\ding{51}', '✔': '\\ding{51}', '✕': '\\ding{55}', '✗': '\\ding{55}', '×': '$\\times$', '−': '$-$', '–': '--', '—': '---', '“': '``', '”': "''", '‘': '`', '’': "'", '°': '\\textdegree{}', 'º': '\\textordmasculine{}', 'ª': '\\textordfeminine{}',
+    '€': '\\texteuro{}', '±': '$\\pm$', '²': '\\textsuperscript{2}', '³': '\\textsuperscript{3}', 'µ': '$\\mu$', '™': '\\texttrademark{}', '®': '\\textregistered{}', '©': '\\textcopyright{}', '≈': '$\\approx$', '\u00a0': '~', '\u202f': '~', '\u2009': '\\,', '¤': '' };
+  function tx(s) {
+    let o = '';
+    for (const ch of String(s == null ? '' : s).normalize('NFC')) {
+      switch (ch) {
+        case '\\': o += '\\textbackslash{}'; break;
+        case '&': case '%': case '$': case '#': case '_': case '{': case '}': o += '\\' + ch; break;
+        case '~': o += '\\textasciitilde{}'; break;
+        case '^': o += '\\textasciicircum{}'; break;
+        case '<': o += '\\textless{}'; break;
+        case '>': o += '\\textgreater{}'; break;
+        case '|': o += '\\textbar{}'; break;
+        case '"': o += '\\textquotedbl{}'; break;
+        case '[': o += '{[}'; break;
+        case ']': o += '{]}'; break;
+        default: {
+          if (UM[ch] != null) { o += UM[ch]; break; }
+          const c = ch.codePointAt(0);
+          if (c === 1 || c === 2) o += ch;           // marcas de negrita (htx)
+          else if (c < 32 || c === 127) o += ' ';
+          else if (c <= 0xFF) o += ch;
+          // resto (emojis, símbolos raros) se omite para que compile con pdfLaTeX
+        }
+      }
+    }
+    return o.replace(/ {2,}/g, ' ');
+  }
+  const dec = s => String(s).replace(/&nbsp;/g, '\u00a0').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&#(\d+);/g, (m, n) => String.fromCodePoint(+n)).replace(/&amp;/g, '&');
+  // HTML de los textos del informe (<b>, <span>) → LaTeX con \textbf
+  function htx(s) {
+    let h = String(s == null ? '' : s).replace(/<(b|strong)(\s[^>]*)?>/gi, '\u0001').replace(/<\/(b|strong)>/gi, '\u0002').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '');
+    const o = (h.match(/\u0001/g) || []).length, c = (h.match(/\u0002/g) || []).length;
+    if (o !== c) h = h.replace(/[\u0001\u0002]/g, '');
+    return tx(dec(h)).replace(/\u0001/g, '\\textbf{').replace(/\u0002/g, '}');
+  }
+  const plain = s => dec(String(s == null ? '' : s).replace(/<[^>]+>/g, ''));
+  const url = u => /^https?:\/\/[^\s]+$/i.test(String(u || '').trim()) ? String(u).trim().replace(/\\/g, '/').replace(/[{}]/g, '').replace(/([%#&])/g, '\\$1') : '';
+  const TONE = { ok: 'tok', warn: 'twarn', bad: 'tbad', info: 'tinfo' };
+
+  /* ---------------- piezas comunes ---------------- */
+  const LV = ['section', 'subsection', 'subsubsection', 'paragraph'];
+  const H = (lv, t, lab) => `\\${LV[Math.min(lv, 3)]}{${t}}${lab ? `\\label{${lab}}` : ''}\n`;
+
+  function kpisTex(ks) {
+    if (!ks || !ks.length) return '';
+    const cols = ks.length % 4 && !(ks.length % 3) ? 3 : ks.length < 4 ? ks.length : 4;
+    return `\\begin{tcbraster}[raster columns=${cols},raster equal height,raster column skip=2mm,raster row skip=2mm]\n` +
+      ks.map(k => `\\kpi{${TONE[k.tone] || 'tinfo'}}{${htx(k.l)}}{${htx(k.v)}}{${k.d ? `\\textcolor{${TONE[k.d.c] || 'muted'}}{${tx(k.d.t)}} ` : ''}${htx(k.s || '')}}`).join('\n') +
+      '\n\\end{tcbraster}\n';
+  }
+  function cellTex(v, tipo) {
+    if (v && typeof v === 'object' && 't' in v) return TONE[v.c] ? `\\textcolor{${TONE[v.c]}}{\\textbf{${tx(v.t)}}}` : tx(v.t);
+    if (v == null || v === '') return '\\textcolor{muted}{---}';
+    if (tipo === 'd') return tx(fdate(v));
+    if (tipo === 'm') return Number(v) < 0 ? `\\textcolor{tbad}{$-$${tx(nf(-v, 2))}}` : tx(nf(v, 2));
+    if (tipo === 'n') return tx(nf(v));
+    if (tipo === 'n1') return tx(nf(v, 1));
+    if (tipo === 'p') return tx(nf(v, 1)) + '\\,\\%';
+    return htx(v);
+  }
+  let TABN = 0;
+  // longtable con cabecera que se repite y filas alternadas. cols: [titulo, clave, tipo, ancho]
+  function tablaTex(t, o = {}) {
+    const max = o.max || 400;
+    if (!t.rows.length) return `\\noindent\\textbf{${tx(t.h)}}\\par\\smallskip\\noindent\\textit{${tx(t.vacio || 'Sin datos.')}}\\par\\medskip\n`;
+    const num = c => ['n', 'n1', 'm', 'p'].includes(c[2]);
+    const lw = (v, tp) => { const x = v && typeof v === 'object' && 't' in v ? v.t : tp === 'd' ? fdate(v) : tp === 'n' || tp === 'm' || tp === 'p' || tp === 'n1' ? nf(v, 2) : plain(v); const cw = w => [...w].reduce((n, ch) => n + (/[MW%]/.test(ch) ? 1.6 : /[A-ZÁÉÍÓÚÑ]/.test(ch) ? 1.3 : /[mw]/.test(ch) ? 1.3 : /[ilj.,:;'|!\/()-]/.test(ch) ? 0.6 : 1), 0); return Math.max(0, ...String(x == null ? '' : x).split(/\s+/).map(cw)) * (v && typeof v === 'object' ? 1.12 : 1); };
+    const n = t.cols.length, fz = n >= 7 ? '\\scriptsize' : '\\footnotesize', CWp = n >= 7 ? 4.1 : 4.7, TW = 455;
+    const need = t.cols.map(c => 8 + CWp * Math.max(lw(c[0]) * 1.1, ...t.rows.slice(0, 300).map(r => lw(r[c[1]], c[2]))));
+    const flex = t.cols.map(c => c[2] === 's' && (c[3] || 14) >= 20);
+    const fixed = need.reduce((a, v, i) => a + (flex[i] ? 0 : v), 0), fw = t.cols.reduce((a, c, i) => a + (flex[i] ? (c[3] || 14) : 0), 0);
+    const rest = Math.max(TW - fixed, 0);
+    const ws = t.cols.map((c, i) => flex[i] ? Math.max(need[i] * 0.5, TW * 0.16, rest * (c[3] || 14) / fw) : need[i]), S = ws.reduce((a, b) => a + b, 0);
+    const spec = t.cols.map((c, i) => `>{${num(c) ? '\\raggedleft' : '\\raggedright'}\\arraybackslash}p{\\dimexpr${(ws[i] / S).toFixed(4)}\\linewidth-2\\tabcolsep\\relax}`).join('');
+    const head = '\\rowcolor{navy}' + t.cols.map(c => `\\textcolor{white}{\\textbf{${tx(c[0])}}}`).join(' & ') + ' \\\\';
+    const rows = t.rows.slice(0, max).map(r => t.cols.map(c => cellTex(r[c[1]], c[2])).join(' & ') + ' \\\\').join('\n');
+    const tot = t.total ? '\\hiderowcolors\\rowcolor{totgris}' + t.cols.map(c => t.total[c[1]] == null ? '' : `\\textbf{${cellTex(t.total[c[1]], c[2])}}`).join(' & ') + ' \\\\\n' : '';
+    const lab = 'tab:' + (++TABN);
+    return `{${fz}\\setlength{\\tabcolsep}{3.5pt}\\rowcolors{2}{filagris}{white}\n\\begin{longtable}{@{}${spec}@{}}\n\\caption{${tx(t.h)}}\\label{${lab}}\\\\\n${head}\n\\endfirsthead\n\\multicolumn{${n}}{@{}l}{\\textit{\\small ${tx(t.h)} (continuación)}}\\\\\n${head}\n\\endhead\n\\multicolumn{${n}}{r@{}}{\\textit{\\small Continúa en la página siguiente}}\\\\\n\\endfoot\n\\endlastfoot\n${rows}\n${tot}\\end{longtable}}\n` +
+      (t.rows.length > max ? `\\noindent{\\footnotesize\\textit{Se muestran ${max} de ${nf(t.rows.length)} filas; el detalle completo está en el Excel del informe.}}\\par\n` : '') + '\\medskip\n';
+  }
+  // figuras: las angostas van de a dos en la misma fila
+  function figsTex(figs, F) {
+    const fs = (figs || []).filter(x => x && x.c && x.c.url);
+    let out = '', i = 0;
+    const one = (f, w) => {
+      const n = ++F.n, file = `figuras/fig${String(n).padStart(2, '0')}.png`;
+      F.files.push({ file, url: f.c.url });
+      return `\\includegraphics[width=${w},height=0.38\\textheight,keepaspectratio]{${file}}\n\\caption{${tx(f.t)}}\\label{fig:${n}}` + (f.n ? `\n\\par{\\footnotesize\\color{muted} ${tx(f.n)}\\par}` : '');
+    };
+    while (i < fs.length) {
+      const a = fs[i];
+      if (a.wide || i === fs.length - 1 || fs[i + 1].wide) { out += `\\begin{figure}[H]\\centering\n${one(a, a.wide ? '\\linewidth' : '0.62\\linewidth')}\n\\end{figure}\n`; i++; }
+      else { const b = fs[i + 1]; out += `\\begin{figure}[H]\\centering\n\\begin{minipage}[t]{0.485\\linewidth}\\centering\n${one(a, '\\linewidth')}\n\\end{minipage}\\hfill\n\\begin{minipage}[t]{0.485\\linewidth}\\centering\n${one(b, '\\linewidth')}\n\\end{minipage}\n\\end{figure}\n`; i += 2; }
+    }
+    return out;
+  }
+  const lista = arr => `\\begin{itemize}[leftmargin=*,itemsep=2pt]\n${arr.map(x => `  \\item ${htx(x)}`).join('\n')}\n\\end{itemize}\n`;
+  function analisisTex(A) {
+    return `\\begin{caja}{tinfo}{Hallazgos}\n${lista(A.h)}\\end{caja}\n\\begin{caja}{tbad}{Riesgos y alertas}\n${lista(A.r)}\\end{caja}\n\\begin{caja}{tok}{Recomendaciones}\n${lista(A.a)}\\end{caja}\n`;
+  }
+  const explicaTex = ex => `\\begin{enumerate}[leftmargin=*,itemsep=4pt]\n${ex.map(x => `  \\item ${htx(x)}`).join('\n')}\n\\end{enumerate}\n`;
+  const fuentesTex = fu => `\\begin{tabularx}{\\linewidth}{@{}>{\\bfseries}p{0.36\\linewidth}X@{}}\n\\toprule\n${fu.map(([a, b]) => `${tx(a)} & ${tx(b)} \\\\`).join('\n')}\n\\bottomrule\n\\end{tabularx}\n`;
+
+  /* ---------------- capítulo genérico (cualquier módulo) ---------------- */
+  function genericoTex(x, lv, F) {
+    const R = x.R; let s = '';
+    s += H(lv, 'Resumen ejecutivo') + htx(R.resumen) + '\n\n' + (R.aviso ? `\\aviso{${tx(R.aviso)}}\n\n` : '') + kpisTex(R.kpis);
+    if (R.explica && R.explica.length) s += H(lv, 'Qué está pasando') + explicaTex(R.explica);
+    const f = figsTex(R.figs, F); if (f) s += H(lv, 'Indicadores gráficos') + f;
+    s += H(lv, 'Análisis y desarrollo') + analisisTex(R.analisis);
+    if (R.tablas && R.tablas.length) s += H(lv, 'Detalle') + R.tablas.map(t => tablaTex(t)).join('\n');
+    if (R.fuentes && R.fuentes.length) s += H(lv, 'Fuentes de datos') + fuentesTex(R.fuentes);
+    return s;
+  }
+
+  /* ---------------- capítulos de MANTENIMIENTO DE TORRES ---------------- */
+  const PROTO = {
+    antena_conectores: 'Estado físico de la antena y su soporte, ajuste y sellado de conectores y cables coaxiales; sin humedad, corrosión ni cables sueltos.',
+    gabinete_limpieza: 'Limpieza interior y exterior del gabinete, fijación del equipo, ventilación, cerradura y rotulado.',
+    energia_ups_baterias: 'Tensión de alimentación, autonomía del UPS y estado de las baterías (carga, hinchazón, fecha de cambio).',
+    pozo_tierra_tablero: 'Tablero eléctrico (llaves, cableado, rotulado) y continuidad del sistema de puesta a tierra.',
+    prueba_reseteador: 'Reinicio remoto del equipo con comandos AT y verificación de que vuelve a reportar.',
+    reporte_noc_ok: 'Confirmación del NOC de que el punto reporta con normalidad después de la visita.'
+  };
+  const SIT = i => i.cl === 'SIN' ? { t: 'Sin visita', c: 'warn' } : i.cl === 'VENC' ? { t: `Vencida hace ${-i.falt} d`, c: 'bad' } : i.cl === 'PROX' ? { t: `Faltan ${i.falt} d`, c: 'warn' } : { t: 'Al día', c: 'ok' };
+  // Programación sugerida: primero vencidas y sin visita agrupadas por sector (CAP por día, lun-sáb); luego las próximas antes de su fecha.
+  function programa(M, CAP) {
+    const t = M.hoy || hoyS();
+    const habil = d => { while (pd(d).getUTCDay() === 0) d = addD(d, 1); return d; };
+    const urg = M.items.filter(i => i.cl === 'VENC' || i.cl === 'SIN');
+    const porSec = new Map(); urg.forEach(i => { (porSec.get(i.sector) || porSec.set(i.sector, []).get(i.sector)).push(i); });
+    const secs = [...porSec.entries()].sort((a, b) => b[1].length - a[1].length);
+    const out = []; let d = habil(addD(t, 1)), n = 0;
+    secs.forEach(([sec, arr]) => {
+      arr.sort((a, b) => (a.falt == null ? -1e6 : a.falt) - (b.falt == null ? -1e6 : b.falt));
+      arr.forEach(i => { if (n >= CAP) { d = habil(addD(d, 1)); n = 0; } out.push({ f: d, i, prio: i.cl === 'SIN' ? 'ALTA' : (-i.falt > 30 ? 'ALTA' : 'MEDIA') }); n++; });
+      if (n) { d = habil(addD(d, 1)); n = 0; }   // cada sector arranca en un día nuevo (misma ruta)
+    });
+    M.items.filter(i => i.cl === 'PROX').sort((a, b) => a.falt - b.falt).forEach(i => {
+      let f = addD(i.next, -5); if (f <= t) f = addD(t, 1); out.push({ f: habil(f), i, prio: 'NORMAL' });
+    });
+    return out.sort((a, b) => a.f.localeCompare(b.f) || String(a.i.sector).localeCompare(b.i.sector));
+  }
+  function mantTex(x, lv, F, AN) {
+    const R = x.R, M = R._mt; let s = '';
+    const CH = M.CH || [];
+    const tag = (estado) => ({ t: String(estado || '—').replace(/_/g, ' '), c: estado === 'COMPLETADO' ? 'ok' : estado === 'CON_OBSERVACIONES' ? 'warn' : '' });
+    // 1. Resumen
+    s += H(lv, 'Resumen ejecutivo', 'sec:mant-resumen') + htx(R.resumen) + '\n\n' + (R.aviso ? `\\aviso{${tx(R.aviso)}}\n\n` : '') + kpisTex(R.kpis);
+    if (R.explica && R.explica.length) s += H(lv + 1, 'Qué está pasando') + explicaTex(R.explica);
+    // 2. Metodología
+    s += H(lv, 'Objetivo, alcance y metodología', 'sec:mant-metodo');
+    s += H(lv + 1, 'Objetivo') + `Documentar el estado del mantenimiento preventivo y correctivo de las torres y antenas fijas de la red, verificar el cumplimiento de la frecuencia de visitas y priorizar las acciones pendientes.\n\n`;
+    s += H(lv + 1, 'Alcance') + `El informe cubre \\textbf{${nf(M.N)} antenas fijas} del plan de mantenimiento, ciclo \\textbf{${tx(M.ciclo)}}, y las visitas ejecutadas entre el ${tx(fdate(x.P.from))} y el ${tx(fdate(x.P.to))}. Las antenas móviles y de laboratorio no se incluyen.\n\n`;
+    s += H(lv + 1, 'Criterio de frecuencia') + `Cada antena debe recibir al menos una visita cada \\textbf{${M.freq} días}. La próxima visita se calcula desde la última visita registrada. Con esa regla, cada antena queda en una de estas situaciones:\n\n` +
+      `\\begin{center}\\small\\begin{tabular}{@{}lp{0.62\\linewidth}@{}}\\toprule\\textbf{Situación} & \\textbf{Significado}\\\\\\midrule\n\\textcolor{tok}{\\textbf{Al día}} & La próxima visita vence en más de 15 días.\\\\\n\\textcolor{twarn}{\\textbf{Próxima}} & La próxima visita vence en 15 días o menos.\\\\\n\\textcolor{tbad}{\\textbf{Vencida}} & Pasaron más de ${M.freq} días desde la última visita.\\\\\n\\textcolor{muted}{\\textbf{Sin visita}} & No hay ninguna visita registrada.\\\\\\bottomrule\\end{tabular}\\end{center}\n\n`;
+    s += H(lv + 1, 'Protocolo de mantenimiento (checklist)') + `En cada visita el técnico verifica los siguientes ${CH.length} puntos. Una visita se considera completa cuando los ${CH.length} están marcados.\n\n` +
+      `\\begin{center}\\small\\begin{tabularx}{\\linewidth}{@{}c>{\\bfseries}p{0.28\\linewidth}X@{}}\\toprule\\textbf{N.\\textordmasculine} & \\textbf{Ítem} & \\textbf{Qué se verifica}\\\\\\midrule\n` +
+      CH.map(([k, l], i) => `${i + 1} & ${tx(l)} & ${tx(PROTO[k] || '')}\\\\`).join('\n') + `\n\\bottomrule\\end{tabularx}\\end{center}\n`;
+    // 3. Indicadores
+    const f = figsTex(R.figs, F); if (f) s += H(lv, 'Indicadores gráficos', 'sec:mant-graficos') + f;
+    // 4. Estado del plan
+    const tSec = R.tablas.find(t => /sector/i.test(t.h)), tPend = R.tablas.find(t => /atender/i.test(t.h)), tVis = R.tablas.find(t => /ejecutadas/i.test(t.h));
+    s += H(lv, 'Estado del plan de mantenimiento', 'sec:mant-estado');
+    if (tSec) { const tt = Object.assign({}, tSec); const sm = k => tSec.rows.reduce((a, r) => a + (+r[k] || 0), 0); tt.total = { s: 'TOTAL', n: sm('n'), c: sm('c'), p: pc(sm('c'), sm('n')), v: sm('v'), x: sm('x') }; s += H(lv + 1, 'Avance por sector') + tablaTex(tt); }
+    if (tPend) s += H(lv + 1, 'Antenas por atender') + `Antenas vencidas, sin visita o que vencen en los próximos 15 días, de la más atrasada a la menos atrasada.\n\n` + tablaTex(tPend);
+    // 5. Visitas y checklist
+    s += H(lv, 'Visitas ejecutadas en el periodo', 'sec:mant-visitas');
+    if (tVis) s += tablaTex(tVis);
+    const vis = (M.vis || []).slice().sort((a, b) => String(a.fecha_ejecucion).localeCompare(String(b.fecha_ejecucion)) || String(a.punto).localeCompare(String(b.punto)));
+    if (vis.length && CH.length) {
+      s += H(lv + 1, 'Matriz de cumplimiento del checklist') + `Una fila por visita. \\ding{51} = ítem verificado, \\ding{55} = no registrado. Los números de columna corresponden al protocolo de la sección~\\ref{sec:mant-metodo}.\n\n`;
+      const cols = [['Fecha', 'f', 's', 11], ['Antena', 'p', 's', 30], ['Técnico', 't', 's', 16], ...CH.map((c, i) => [String(i + 1), 'k' + i, 's', 4.2]), ['Total', 'tot', 's', 7]];
+      const rows = vis.map(r => { const o = { f: fdate(r.fecha_ejecucion), p: r.punto, t: r.tecnico || '—' }; let n = 0; CH.forEach(([k], i) => { const ok = !!(r.checklist && r.checklist[k]); if (ok) n++; o['k' + i] = { raw: ok }; }); o.tot = { t: `${n}/${CH.length}`, c: n === CH.length ? 'ok' : n >= CH.length - 1 ? 'warn' : 'bad' }; return o; });
+      // celdas ✓/✗ directas (sin escapar)
+      const spec = cols.map(c => c[1].startsWith('k') ? '>{\\centering\\arraybackslash}p{\\dimexpr0.042\\linewidth-2\\tabcolsep\\relax}' : `>{\\raggedright\\arraybackslash}p{\\dimexpr${(c[3] / 64 * (1 - 0.042 * CH.length)).toFixed(4)}\\linewidth-2\\tabcolsep\\relax}`).join('');
+      const head = '\\rowcolor{navy}' + cols.map(c => `\\textcolor{white}{\\textbf{${tx(c[0])}}}`).join(' & ') + ' \\\\';
+      const body = rows.slice(0, 400).map(o => cols.map(c => c[1].startsWith('k') ? (o[c[1]].raw ? '\\si' : '\\no') : cellTex(o[c[1]], 's')).join(' & ') + ' \\\\').join('\n');
+      const pr = CH.map(([k]) => pc(vis.filter(r => r.checklist && r.checklist[k]).length, vis.length));
+      const foot = '\\hiderowcolors\\rowcolor{totgris}\\multicolumn{3}{@{}l}{\\textbf{\\% de cumplimiento}} & ' + pr.map(p => `\\textbf{\\scriptsize ${nf(p, 0)}}`).join(' & ') + ' & \\\\';
+      s += `{\\scriptsize\\setlength{\\tabcolsep}{3.5pt}\\rowcolors{2}{filagris}{white}\n\\begin{longtable}{@{}${spec}@{}}\n\\caption{Checklist por visita}\\label{tab:${++TABN}}\\\\\n${head}\n\\endfirsthead\n${head}\n\\endhead\n\\endfoot\n${body}\n${foot}\n\\end{longtable}}\n`;
+    }
+    // 6. Programación sugerida
+    const CAP = 4, pr = programa(M, CAP);
+    s += H(lv, 'Programación sugerida', 'sec:mant-programa') + (pr.length
+      ? `Propuesta automática para ponerse al día: primero las antenas vencidas y sin visita, agrupadas por sector para aprovechar la misma ruta (hasta ${CAP} visitas por día, de lunes a sábado); luego las que vencen pronto, unos días antes de su fecha. Es un punto de partida: ajústala a las cuadrillas disponibles.\n\n` +
+        tablaTex({ h: 'Programación sugerida de visitas', cols: [['Fecha sugerida', 'f', 's', 14], ['Sector', 'sec', 's', 13], ['Antena', 'p', 's', 28], ['Situación actual', 'sit', 't', 17], ['Prioridad', 'pr', 't', 10]],
+          rows: pr.map(o => ({ f: `${DSEM[pd(o.f).getUTCDay()]} ${fdate(o.f)}`, sec: o.i.sector, p: o.i.punto, sit: SIT(o.i), pr: { t: o.prio, c: o.prio === 'ALTA' ? 'bad' : o.prio === 'MEDIA' ? 'warn' : '' } })) })
+      : 'Todas las antenas están al día: no hace falta reprogramar visitas.\n\n');
+    // 7. Análisis
+    s += H(lv, 'Análisis: hallazgos, riesgos y recomendaciones', 'sec:mant-analisis') + analisisTex(R.analisis);
+    // 8. Conclusiones (base para editar)
+    s += H(lv, 'Conclusiones', 'sec:mant-conclusiones') + `% Edita o amplía estas conclusiones en Overleaf.\n${htx(R.resumen)}\n\n`;
+    // Anexos (se escriben al final del documento)
+    AN.push({ t: 'Fichas técnicas por torre visitada', s: fichasTex(M, vis, x) });
+    AN.push({ t: 'Fuentes de datos y glosario', s: (R.fuentes && R.fuentes.length ? fuentesTex(R.fuentes) + '\n\\medskip\n' : '') + glosarioTex(M) });
+    return s;
+  }
+  function fichasTex(M, vis, x) {
+    if (!vis.length) return 'No hubo visitas en el periodo, por lo que no hay fichas.\n';
+    const MAXF = 80, CH = M.CH || [], byP = new Map(M.items.map(i => [String(i.punto).toUpperCase().replace(/\s*\(\s*PE\s*\)\s*/g, ' ').replace(/\s+/g, ' ').trim(), i]));
+    const L = vis.slice().sort((a, b) => String(a.punto).localeCompare(String(b.punto)) || String(a.fecha_ejecucion).localeCompare(String(b.fecha_ejecucion))).slice(0, MAXF);
+    let s = `Una ficha por visita ejecutada en el periodo (${nf(vis.length)} visita${vis.length === 1 ? '' : 's'}${vis.length > MAXF ? `; se incluyen las primeras ${MAXF}` : ''}). Cada ficha deja un espacio para las fotos de la visita (ver \\texttt{estilo.tex}, opción \\texttt{\\textbackslash fotostrue}).\n\n`;
+    s += `{\\small\\begin{longtable}{@{}p{0.07\\linewidth}p{0.52\\linewidth}p{0.2\\linewidth}r@{}}\\toprule\\textbf{N.\\textordmasculine} & \\textbf{Antena} & \\textbf{Fecha} & \\textbf{Pág.}\\\\\\midrule\\endhead\n` +
+      L.map((r, i) => `${i + 1} & ${tx(r.punto)} & ${tx(fdate(r.fecha_ejecucion))} & \\pageref{ficha:${i + 1}}\\\\`).join('\n') + `\n\\bottomrule\\end{longtable}}\n\\clearpage\n`;
+    L.forEach((r, i) => {
+      const it = byP.get(String(r.punto).toUpperCase().replace(/\s*\(\s*PE\s*\)\s*/g, ' ').replace(/\s+/g, ' ').trim()) || {};
+      const n = CH.filter(([k]) => r.checklist && r.checklist[k]).length, u = url(r.evidencia_url);
+      const est = String(r.estado || '—').replace(/_/g, ' ');
+      s += `\\begin{ficha}{${i + 1}. ${tx(r.punto)}}\\label{ficha:${i + 1}}\n` +
+        `\\begin{tabularx}{\\linewidth}{@{}>{\\bfseries\\color{muted}}lX>{\\bfseries\\color{muted}}lX@{}}\n` +
+        `Fecha de visita & ${tx(fdate(r.fecha_ejecucion))} & Técnico & ${tx(r.tecnico || '—')}\\\\\n` +
+        `Sector & ${tx(r.sector || it.sector || '—')} & Tipo & ${tx(r.tipo_mant || '—')}\\\\\n` +
+        `Estado & ${tx(est)} & Duración & ${r.duracion_min ? tx(nf(r.duracion_min)) + ' min' : '—'}\\\\\n` +
+        `Tecnologías & ${tx(it.tec || '—')} & Próxima visita & ${tx(fdate(addD(String(r.fecha_ejecucion).slice(0, 10), M.freq)))}\\\\\n` +
+        `\\end{tabularx}\n\\smallskip\n` +
+        `\\textbf{Checklist (${n}/${CH.length})}\\par{\\small\\begin{tabularx}{\\linewidth}{@{}XX@{}}\n` + CH.map(([k, l], j) => `${r.checklist && r.checklist[k] ? '\\si' : '\\no'}~${tx(l)}` + (j % 2 ? ' \\\\' : ' &')).join('\n') + (CH.length % 2 ? ' \\\\' : '') + `\n\\end{tabularx}}\\par\n` +
+        `\\textbf{Observaciones:} ${String(r.observaciones || '').trim() ? tx(r.observaciones) : '\\textcolor{muted}{Sin observaciones.}'}\\par\n` +
+        (u ? `\\textbf{Evidencia:} \\href{${u}}{Ver fotos de la visita}\\par\n` : '') +
+        `\\espaciofotos\n% Para poner tus fotos: \\fotos{fotos/torre${i + 1}_antes.jpg}{fotos/torre${i + 1}_despues.jpg}\n\\end{ficha}\n\n`;
+    });
+    return s;
+  }
+  function glosarioTex(M) {
+    const G = [['Ciclo', 'Año del plan de mantenimiento al que pertenece la visita.'], ['Frecuencia', `Días máximos entre dos visitas a una misma antena (hoy ${M.freq}).`],
+      ['Preventivo', 'Visita programada para revisar el punto antes de que falle.'], ['Correctivo', 'Visita para reparar una falla ya detectada.'],
+      ['Checklist', 'Lista de verificación de la visita (protocolo de la sección~\\ref{sec:mant-metodo}).'], ['NOC', 'Centro de monitoreo que confirma que el punto reporta.'],
+      ['UPS', 'Sistema de energía ininterrumpida con baterías.'], ['Pozo a tierra', 'Sistema de puesta a tierra que protege los equipos de descargas.'], ['Reseteador', 'Equipo que permite reiniciar el punto a distancia con comandos AT.']];
+    return `\\begin{tabularx}{\\linewidth}{@{}>{\\bfseries}p{0.22\\linewidth}X@{}}\n\\toprule\n${G.map(([a, b]) => `${a} & ${b}\\\\`).join('\n')}\n\\bottomrule\n\\end{tabularx}\n`;
+  }
+
+  /* ---------------- documento completo ---------------- */
+  function estiloTex() {
+    return String.raw`% =====================================================================
+% estilo.tex · apariencia del informe (HUNTER CORE · exportado a Overleaf)
+% Cambia aquí colores, nombre de la empresa, tipografía y opciones.
+% =====================================================================
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish,es-tabla,es-noquoting,es-nodecimaldot]{babel}
+\usepackage{lmodern}            % tipografía clásica de LaTeX (serif)
+% --- Otras tipografías (deja solo una activa) ---
+% \usepackage{libertinus}       % serif elegante tipo libro
+% \usepackage[scaled]{helvet}\renewcommand{\familydefault}{\sfdefault}  % sans tipo Arial
+\usepackage{microtype}
+\usepackage[a4paper,top=2.6cm,bottom=2.4cm,left=2.4cm,right=2.2cm,headheight=15pt]{geometry}
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage[table]{xcolor}
+\usepackage{booktabs,array,tabularx,longtable,float,needspace}
+\usepackage[font=small,labelfont={bf,color=navy}]{caption}
+\usepackage{enumitem}
+\usepackage{pifont}
+\usepackage{fancyhdr,lastpage}
+\usepackage{titlesec}
+\usepackage[most]{tcolorbox}
+\usepackage[hidelinks]{hyperref}
+
+% ---------- Datos de la empresa (cámbialos) ----------
+\newcommand{\Empresa}{HUNTER\texttrademark{} CORE}
+\newcommand{\Lema}{Control RF / AVL \textperiodcentered{} MDZ}
+\newcommand{\Clasificacion}{Uso interno}
+
+% ---------- Colores ----------
+\definecolor{navy}{HTML}{0F172A}
+\definecolor{ambar}{HTML}{F59E0B}
+\definecolor{muted}{HTML}{64748B}
+\definecolor{tok}{HTML}{15803D}
+\definecolor{twarn}{HTML}{B45309}
+\definecolor{tbad}{HTML}{B91C1C}
+\definecolor{tinfo}{HTML}{1D4ED8}
+\definecolor{filagris}{HTML}{F5F7FA}
+\definecolor{totgris}{HTML}{E2E8F0}
+
+% ---------- Fotos en las fichas por torre ----------
+\newif\iffotos
+\fotosfalse      % cambia a \fotostrue para ver dos recuadros "Foto antes / Foto después" en cada ficha
+\newcommand{\espaciofotos}{\iffotos\par\smallskip\noindent
+  \fbox{\parbox[c][3.6cm][c]{\dimexpr0.48\linewidth-2\fboxsep}{\centering\color{muted}\small Foto antes}}\hfill
+  \fbox{\parbox[c][3.6cm][c]{\dimexpr0.48\linewidth-2\fboxsep}{\centering\color{muted}\small Foto después}}\par\fi}
+\newcommand{\fotos}[2]{\par\smallskip\noindent
+  \begin{minipage}[t]{0.48\linewidth}\centering\includegraphics[width=\linewidth,height=5cm,keepaspectratio]{#1}\par\footnotesize Antes\end{minipage}\hfill
+  \begin{minipage}[t]{0.48\linewidth}\centering\includegraphics[width=\linewidth,height=5cm,keepaspectratio]{#2}\par\footnotesize Después\end{minipage}\par}
+
+% ---------- Encabezado y pie ----------
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\color{muted}\Empresa\ \textperiodcentered\ \TituloCorto}
+\fancyhead[R]{\small\color{muted}\Periodo}
+\fancyfoot[L]{\footnotesize\color{muted}\Clasificacion}
+\fancyfoot[R]{\footnotesize\color{muted}Página \thepage\ de \pageref*{LastPage}}
+\renewcommand{\headrulewidth}{0.4pt}\renewcommand{\headrule}{\color{ambar}\hrule height 0.6pt}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[R]{\footnotesize\color{muted}Página \thepage\ de \pageref*{LastPage}}\renewcommand{\headrulewidth}{0pt}}
+
+% ---------- Títulos ----------
+\titleformat{\section}{\Large\bfseries\color{navy}}{\textcolor{ambar}{\thesection}}{0.6em}{}[{\color{ambar}\titlerule[1pt]}]
+\titleformat{\subsection}{\large\bfseries\color{navy}}{\thesubsection}{0.6em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries\color{navy}}{\thesubsubsection}{0.6em}{}
+\titlespacing*{\section}{0pt}{18pt}{10pt}
+\setcounter{tocdepth}{2}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5pt}
+
+% ---------- Cajas ----------
+\newtcolorbox{kpibox}[1]{enhanced,colback=#1!4,colframe=#1!65,boxrule=0.4pt,toprule=2.2pt,arc=1.2mm,left=2mm,right=2mm,top=1.6mm,bottom=1.6mm}
+\newcommand{\kpi}[4]{\begin{kpibox}{#1}{\scriptsize\bfseries\color{muted}\MakeUppercase{#2}}\par\vspace{1mm}{\Large\bfseries\color{navy}#3}\par\vspace{0.5mm}{\scriptsize\color{muted}#4}\end{kpibox}}
+\newtcolorbox{caja}[2]{enhanced,breakable,colback=#1!4,colframe=#1!75!black,coltitle=white,fonttitle=\bfseries\small,title={#2},arc=1.2mm,boxrule=0.6pt,left=2mm,right=2mm}
+\newtcolorbox{ficha}[1]{enhanced,colback=white,colframe=navy,coltitle=white,colbacktitle=navy,fonttitle=\bfseries,title={#1},arc=1.2mm,boxrule=0.6pt,left=2.5mm,right=2.5mm,before skip=6pt,after skip=10pt}
+\newcommand{\aviso}[1]{\begin{tcolorbox}[colback=ambar!8,colframe=ambar,boxrule=0.5pt,arc=1mm,left=2mm]\small\textbf{Nota:} #1\end{tcolorbox}}
+\newcommand{\si}{\textcolor{tok}{\ding{51}}}
+\newcommand{\no}{\textcolor{tbad}{\ding{55}}}
+`;
+  }
+  function firmasTex(quien, o) {
+    const c = (n, r) => `\\begin{minipage}[t]{0.3\\linewidth}\\centering\\vspace*{1.8cm}\\rule{\\linewidth}{0.4pt}\\par\\textbf{${tx(n || ' ')}}\\par{\\small\\color{muted}${r}}\\end{minipage}`;
+    return `\\vspace{6mm}\\noindent${c(quien, 'Elaborado por')}\\hfill${c(o.rev, 'Revisado por')}\\hfill${c(o.apr, 'Aprobado por')}\\par\n`;
+  }
+  function mainTex(list, P, o, F) {
+    TABN = 0;
+    const quien = o.por || (typeof hunterPerfil !== 'undefined' && hunterPerfil && hunterPerfil.nombre) || 'MDZ';
+    const multi = list.length > 1, soloMant = !multi && list[0].k === 'maint';
+    const titulo = o.titulo || (multi ? 'Informe consolidado de gestión' : soloMant ? 'Informe de mantenimiento de torres y antenas' : list[0].mod.titulo);
+    const corto = multi ? 'Informe consolidado' : list[0].mod.corto;
+    const ahora = limaNow(), gen = `${fdate(isoD(ahora))} ${String(ahora.getUTCHours()).padStart(2, '0')}:${String(ahora.getUTCMinutes()).padStart(2, '0')}`;
+    const alc = multi ? list.map(x => x.mod.corto).join(' · ') : (list[0].R.alcance || '');
+    const AN = []; let body = '';
+    if (multi) {
+      body += H(0, 'Resumen general') + `Este informe reúne ${list.length} módulos del tablero para el periodo ${tx(P.corto)}. Cada sección trae sus indicadores, gráficas, análisis y detalle.\n\n` +
+        `\\begin{center}\\small\\begin{tabularx}{\\linewidth}{@{}>{\\bfseries}p{0.2\\linewidth}X@{}}\\toprule\\textbf{Módulo} & \\textbf{Resumen}\\\\\\midrule\n` + list.map(x => `${tx(x.mod.corto)} & ${htx(x.R.resumen)}\\\\`).join('\n\\addlinespace\n') + `\n\\bottomrule\\end{tabularx}\\end{center}\n` +
+        kpisTex(list.flatMap(x => x.R.kpis.slice(0, 2).map(k => Object.assign({}, k, { l: x.mod.corto + ' · ' + plain(k.l) }))));
+      list.forEach(x => { body += `\\clearpage\n` + H(0, tx(x.mod.titulo)) + (x.R.alcance ? `{\\small\\color{muted}Alcance: ${tx(x.R.alcance)}}\\par\n` : '') + (x.k === 'maint' && x.R._mt ? mantTex(Object.assign({ P }, x), 1, F, AN) : genericoTex(x, 1, F)); });
+    } else {
+      const x = Object.assign({ P }, list[0]);
+      body += x.k === 'maint' && x.R._mt ? mantTex(x, 0, F, AN) : genericoTex(x, 0, F);
+    }
+    if (o.com) body += H(0, 'Comentario del responsable') + tx(o.com).replace(/\n{2,}/g, '\n\n') + '\n\n';
+    body += '\\needspace{8cm}\n' + H(0, 'Conformidad') + `Los firmantes declaran haber revisado el contenido de este informe.\n\n` + firmasTex(quien, o);
+    let anex = '';
+    if (AN.length) anex = '\\clearpage\n\\appendix\n' + AN.map(a => `\\section{${tx(a.t)}}\n${a.s}`).join('\n\\clearpage\n');
+    const ev = multi ? 'Informe de gestión \\textperiodcentered{} consolidado' : soloMant ? 'Informe técnico \\textperiodcentered{} mantenimiento' : 'Informe de gestión \\textperiodcentered{} ' + tx(list[0].mod.corto);
+    return `% =====================================================================
+% ${plain(titulo)} · ${plain(P.corto)}
+% Generado por HUNTER CORE el ${gen}. Compilar con pdfLaTeX (Overleaf: Menú → Compiler → pdfLaTeX).
+% Estructura: estilo.tex (apariencia) · main.tex (contenido) · figuras/ (gráficas) · logo.png
+% =====================================================================
+\\documentclass[11pt,a4paper]{article}
+\\newcommand{\\TituloCorto}{${tx(corto)}}
+\\newcommand{\\Periodo}{${tx(P.corto)}}
+\\input{estilo}
+
+\\begin{document}
+% ------------------------------- PORTADA -------------------------------
+\\begin{titlepage}
+\\thispagestyle{empty}
+\\begin{tikzpicture}[remember picture,overlay]
+  \\fill[navy] (current page.north west) rectangle ([yshift=-11.6cm]current page.north east);
+  \\fill[ambar] ([yshift=-11.6cm]current page.north west) rectangle ([yshift=-11.9cm]current page.north east);
+  \\node[anchor=north west,inner sep=0pt] at ([xshift=2.4cm,yshift=-1.9cm]current page.north west) {%
+    \\begin{minipage}{\\dimexpr\\paperwidth-4.8cm\\relax}\\color{white}
+      \\IfFileExists{logo.png}{\\includegraphics[height=1.5cm]{logo.png}\\hspace{4mm}}{}%
+      \\parbox[b]{9cm}{{\\Large\\bfseries\\Empresa}\\\\[1mm]{\\small\\color{white!70}\\Lema}}\\par\\vspace{2.1cm}
+      {\\small\\bfseries\\color{ambar}\\MakeUppercase{${ev}}}\\par\\vspace{3mm}
+      {\\fontsize{25}{30}\\selectfont\\bfseries ${tx(titulo)}\\par}\\vspace{5mm}
+      {\\large Periodo: \\textbf{${tx(P.corto)}}}
+    \\end{minipage}};
+\\end{tikzpicture}
+\\vspace*{10.6cm}
+
+{\\renewcommand{\\arraystretch}{1.5}\\begin{tabularx}{\\linewidth}{@{}>{\\leavevmode\\color{muted}}p{0.26\\linewidth}>{\\bfseries}X@{}}
+Generado & ${tx(gen)}\\\\
+Elaborado por & ${tx(quien)}\\\\
+Dirigido a & ${tx(o.para || 'Gerencia')}\\\\
+Clasificación & \\Clasificacion\\\\
+${alc ? `Alcance & \\mdseries ${tx(alc)}\\\\` : ''}
+\\end{tabularx}}
+\\vfill
+{\\footnotesize\\color{muted}Informe generado con los datos del tablero \\Empresa{} al ${tx(gen)}. Documento interno: no difundir.}
+\\end{titlepage}
+
+% ------------------------- CONTROL DEL DOCUMENTO -----------------------
+\\section*{Control del documento}
+\\begin{tabularx}{\\linewidth}{@{}lllX@{}}\\toprule
+\\textbf{Versión} & \\textbf{Fecha} & \\textbf{Responsable} & \\textbf{Descripción}\\\\\\midrule
+1.0 & ${tx(fdate(isoD(ahora)))} & ${tx(quien)} & Emisión inicial generada desde el tablero.\\\\
+% 1.1 & dd/mm/aaaa & Nombre & Cambios después de la revisión.\\\\
+\\bottomrule\\end{tabularx}
+
+\\bigskip
+\\begin{tabularx}{\\linewidth}{@{}>{\\bfseries}lX@{}}\\toprule
+Elaborado por & ${tx(quien)}\\\\
+Revisado por & ${tx(o.rev || '---')}\\\\
+Aprobado por & ${tx(o.apr || '---')}\\\\
+Dirigido a & ${tx(o.para || 'Gerencia')}\\\\\\bottomrule
+\\end{tabularx}
+
+\\tableofcontents
+\\listoffigures
+\\listoftables
+\\clearpage
+
+% ------------------------------ CONTENIDO ------------------------------
+${body}
+% -------------------------------- ANEXOS -------------------------------
+${anex}
+\\end{document}
+`;
+  }
+  const LEEME = (n) => `INFORME PARA OVERLEAF · HUNTER CORE
+====================================
+
+1. Entra a https://www.overleaf.com (cuenta gratis) → New Project → Upload Project.
+2. Sube ESTE ZIP tal cual (no lo descomprimas). Overleaf crea el proyecto solo.
+3. Si no compila al primer intento: Menu → Compiler → pdfLaTeX → Recompile.
+4. Archivos:
+   - main.tex     → el contenido (textos, tablas, fichas por torre). Aquí editas.
+   - estilo.tex   → colores, nombre de la empresa, tipografía y fotos (\\fotostrue).
+   - figuras/     → ${n} gráficas del tablero en PNG.
+   - logo.png     → logo de la portada (puedes reemplazarlo con el mismo nombre).
+5. Para fotos de las torres: crea la carpeta "fotos", súbelas y en la ficha
+   descomenta la línea \\fotos{fotos/...}{fotos/...} con los nombres reales.
+6. Menu → Download PDF cuando esté listo.
+`;
+
+  /* ---------------- ZIP ---------------- */
+  const loadJs = srcs => new Promise((ok, ko) => { let i = 0; const nx = () => { if (i >= srcs.length) return ko(new Error('No se pudo cargar JSZip (¿sin internet?)')); const s = document.createElement('script'); s.src = srcs[i++]; s.onload = () => ok(); s.onerror = () => { s.remove(); nx(); }; document.head.appendChild(s); }; nx(); });
+  async function zipLib() { if (window.JSZip) return window.JSZip; await loadJs(['https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js', 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js']); return window.JSZip; }
+  function logoPng() {
+    return new Promise(res => {
+      const l = document.querySelector('link[rel="icon"][type="image/svg+xml"]') || document.querySelector('link[rel="icon"]') || document.querySelector('link[rel="apple-touch-icon"]');
+      if (!l || !l.href) return res(null);
+      const im = new Image(); let done = false; const fin = v => { if (!done) { done = true; res(v); } };
+      im.onload = () => { try { const S = 512, c = document.createElement('canvas'); c.width = S; c.height = S; const r = Math.min(S / (im.naturalWidth || S), S / (im.naturalHeight || S)); const w = (im.naturalWidth || S) * r, h = (im.naturalHeight || S) * r; c.getContext('2d').drawImage(im, (S - w) / 2, (S - h) / 2, w, h); fin(c.toDataURL('image/png')); } catch (e) { fin(null); } };
+      im.onerror = () => fin(null); setTimeout(() => fin(null), 3000); im.src = l.href;
+    });
+  }
+  const b64 = u => String(u).split(',')[1] || '';
+  async function exportar() {
+    const L = V.ST.last; if (!L || !L.list || !L.list.length) throw new Error('Primero arma el informe.');
+    const F = { n: 0, files: [] };
+    const tex = mainTex(L.list, L.P, L.o || {}, F);
+    const Z = await zipLib(), z = new Z();
+    z.file('main.tex', tex); z.file('estilo.tex', estiloTex()); z.file('LEEME.txt', LEEME(F.files.length));
+    F.files.forEach(f => z.file(f.file, b64(f.url), { base64: true }));
+    const lg = await logoPng(); if (lg) z.file('logo.png', b64(lg), { base64: true });
+    const blob = await z.generateAsync({ type: 'blob', compression: 'DEFLATE' });
+    const multi = L.list.length > 1, nm = multi ? 'consolidado' : L.list[0].mod.corto.replace(/\s+/g, '_');
+    const name = `Overleaf_Informe_${nm}_${L.P.from}_a_${L.P.to}.zip`;
+    const a = document.createElement('a'), u = URL.createObjectURL(blob); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000);
+    return name;
+  }
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('.v37-ov [data-tex]'); if (!b || b.disabled) return;
+    b.disabled = true; const t = b.innerHTML; b.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>Overleaf…';
+    try { const n = await exportar(); toast('ZIP para Overleaf descargado: ' + n); }
+    catch (er) { console.warn('V40', er); toast('No se pudo crear el ZIP para Overleaf: ' + (er.message || er)); }
+    finally { b.disabled = false; b.innerHTML = t; }
+  });
+  window.__mdzV40 = { mainTex, estiloTex, exportar, tx, htx };
+})();
+
+} catch (e) { console.error("[HUNTER] falló el bloque hunter-v40-js", e); }
