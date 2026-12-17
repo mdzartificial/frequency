@@ -1,0 +1,20 @@
+# HUNTER CORE · mantiene activo el proyecto gratuito de Supabase (evita la pausa por 7 días sin uso)
+# Se crea en GitHub como: .github/workflows/hunter-keepalive.yml  (ver guía v38)
+# Llama cada 2 días a la función mdz_ping (no lee ni devuelve datos). Usa la clave PÚBLICA, la misma que ya está en index.html.
+name: Supabase keepalive
+on:
+  schedule:
+    - cron: '17 13 */2 * *'   # cada 2 días, 8:17 a. m. hora de Lima
+  workflow_dispatch: {}
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping a Supabase
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" -X POST \
+            "https://uswtlvzyrujjjmbsbnmj.supabase.co/rest/v1/rpc/mdz_ping" \
+            -H "apikey: sb_publishable_MD0NYx_qwX9YRFiQEjRBnw_0zsOaUkN" \
+            -H "Content-Type: application/json" -d '{}')
+          echo "Respuesta de Supabase: $code"
+          test "$code" = "200"
