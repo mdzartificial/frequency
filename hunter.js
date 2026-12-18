@@ -1,5 +1,5 @@
-/* HUNTER CORE v43 · código de la app (antes estaba dentro de index.html). No editar a mano: se genera con build38.py */
-window.__mdzBuild = "v43";
+/* HUNTER CORE v44 · código de la app (antes estaba dentro de index.html). No editar a mano: se genera con build38.py */
+window.__mdzBuild = "v44";
 /* ===== hunter-v43-membrete-js ===== */
 try {
 /* =====================================================================
@@ -12325,8 +12325,7 @@ try {
      1) INCREMENTOS QUE YA TUVO: cuánto subió en total desde que empezó, en cuántos aumentos
         y de cuánto fue cada uno. El siguiente aumento se estima con SU promedio por aumento
         y nunca pasa del mayor aumento que ya aceptó.
-     2) TIEMPO: cada cuánto suele subir (lo más frecuente entre sus aumentos) → si ya le toca
-        o desde qué fecha le tocaría.
+     2) TIEMPO: fecha de su último aumento y su ritmo (cada cuánto suele subir). v44: sin etiquetas "le toca".
      3) TECNOLOGÍAS: 1 tecnología = mitad entre su menor aumento y su promedio;
         2 = su promedio; 3 o 4 = mitad entre su promedio y su mayor aumento.
    Se guarda en mdz_directorio_simulacion (decision, monto_final, comentario, aprobacion).
@@ -12356,7 +12355,7 @@ try {
 
   /* decisiones de la evaluación v42 (las del simulador anterior se ignoran y vuelve a la sugerencia) */
   const DEC = {
-    SUGERIDO: 'Aceptar el aumento sugerido', MENOR: 'Ofrecer su menor aumento', ESPERAR: 'Esperar a la fecha que le toca',
+    SUGERIDO: 'Aceptar el aumento sugerido', MENOR: 'Ofrecer su menor aumento', ESPERAR: 'Esperar (según su ritmo)',
     NO_AUMENTAR: 'No aumentar por ahora', REUNION: 'Llevar a la reunión (tema estratégico)', AJUSTE: 'Aumento ajustado por mí', OTRO: 'Otro monto (ver comentario)'
   };
   const APR = ['PENDIENTE', 'APROBADO', 'OBSERVADO', 'RECHAZADO'];
@@ -12367,9 +12366,10 @@ try {
     n: (a, b) => (Number(a.r._n) || 0) - (Number(b.r._n) || 0),
     precio_desc: (a, b) => b.actual - a.actual, precio_asc: (a, b) => a.actual - b.actual,
     aum_desc: (a, b) => aumF(b) - aumF(a), aum_asc: (a, b) => aumF(a) - aumF(b),
-    nuevo_desc: (a, b) => (b.actual + aumF(b)) - (a.actual + aumF(a))
+    nuevo_desc: (a, b) => (b.actual + aumF(b)) - (a.actual + aumF(a)),
+    ult_asc: (a, b) => String((a.l.lastInc || {}).desde || '0').localeCompare(String((b.l.lastInc || {}).desde || '0'))
   };
-  const ORDT = { n: 'N° del directorio', precio_desc: 'Pago actual: mayor a menor', precio_asc: 'Pago actual: menor a mayor', aum_desc: 'Aumento: mayor a menor', aum_asc: 'Aumento: menor a mayor', nuevo_desc: 'Nuevo pago: mayor a menor' };
+  const ORDT = { n: 'N° del directorio', precio_desc: 'Pago actual: mayor a menor', precio_asc: 'Pago actual: menor a mayor', aum_desc: 'Aumento: mayor a menor', aum_asc: 'Aumento: menor a mayor', nuevo_desc: 'Nuevo pago: mayor a menor', ult_asc: 'Último aumento: más antiguo primero' };
   const cfg = () => { let c = {}; try { c = JSON.parse(localStorage.getItem(CFK) || '{}'); } catch (e) {} return Object.assign({ redondeo: 1 }, c); };
 
   /* ---------- 1) leer la línea de incrementos del propietario ---------- */
@@ -12416,13 +12416,12 @@ try {
     const sol = r.solicitud || '', luz = /luz/i.test(sol), techo = /tech/i.test(sol);
     // propuesta
     let pd, pm;
-    if (toca === 'NO') { pd = 'ESPERAR'; pm = actual; }
-    else if (toca === 'PRONTO') { pd = sol ? 'MENOR' : 'ESPERAR'; pm = sol ? n2(actual + R(menor)) : actual; }
-    else { pd = 'SUGERIDO'; pm = n2(actual + sugR); }
+    pd = 'SUGERIDO'; pm = n2(actual + sugR);
     // textos que explican
     const texTiempo = sinHist
-      ? `No tiene aumentos registrados${l.last ? ` (paga ${soles(actual)} desde ${fmes(l.last.desde)})` : ''}. Se usa el ritmo general de los demás puntos: un aumento cada ${anios(intervalo)}.`
-      : `Está en el punto desde ${fmes(t0)} (${anios(antig)}). Suele subir cada ${anios(intervalo)}${l.gaps.length >= 3 ? ' (lo más frecuente entre sus aumentos)' : ''}. Su último aumento fue en ${fmes(base)}, hace ${anios(desdeUlt)}: ${toca === 'YA' ? 'ya le toca.' : toca === 'PRONTO' ? `está por tocarle (${fmes(proxima)}).` : `aún no le toca; según su ritmo sería desde ${fmes(proxima)}.`}`;
+      ? `No tiene aumentos registrados${l.last ? ` (paga ${soles(actual)} desde ${fmes(l.last.desde)})` : ''}. Como referencia, en los demás puntos el ritmo es de un aumento cada ${anios(intervalo)}.`
+      : `Está en el punto desde ${fmes(t0)} (${anios(antig)}). Su último aumento fue en ${fmes(base)} (${mas(l.lastInc.d)}), hace ${anios(desdeUlt)}. Su ritmo: un aumento cada ${anios(intervalo)}${l.gaps.length >= 3 ? ' (lo más frecuente entre sus aumentos)' : ''}.`;
+    const ultTxt = sinHist ? 'Sin aumentos registrados' : `Último aumento: ${fmes(base)}`, ritmoTxt = `ritmo ≈ cada ${anios(intervalo)}`;
     const texTec = `Tiene ${niv} tecnología${niv > 1 ? 's' : ''}${r._nivAuto ? ' (calculado del inventario)' : ''}: ${niv <= 1 ? 'es un punto sencillo, por eso se sugiere un poco menos que su promedio' : niv === 2 ? 'se sugiere su promedio por aumento' : 'es un punto importante, por eso se acepta un poco más que su promedio'}${sinHist ? ' (sobre la referencia general).' : ', sin pasar el mayor aumento que ya tuvo.'}`;
     const texInc = sinHist
       ? `Como referencia, en los demás puntos cada aumento fue de ${s0(ref.p)} % en promedio (mediana de ${ref.n} aumentos): sobre ${soles(actual)} son unos ${soles(prom)}.`
@@ -12433,7 +12432,7 @@ try {
     const sv = SIM.saved.get(String(r.id)) || {}, v42 = sv.decision && DEC[sv.decision];
     const dec = v42 ? sv.decision : pd;
     const fin = v42 && sv.monto_final != null ? Number(sv.monto_final) : pm;
-    return { r, l, actual, niv, antig, totalSub, prom: n2(prom), menor: n2(menor), mayor: n2(mayor), intervalo, sug: sugR, nuevo: n2(actual + sugR), proxima, desdeUlt, toca, sinHist, pd, pm, dec, fin,
+    return { r, l, actual, niv, antig, totalSub, prom: n2(prom), menor: n2(menor), mayor: n2(mayor), intervalo, sug: sugR, nuevo: n2(actual + sugR), proxima, desdeUlt, toca, sinHist, ultTxt, ritmoTxt, pd, pm, dec, fin,
       texTiempo, texTec, texInc, lectura, notaSol, com: sv.comentario || '', apr: sv.aprobacion || 'PENDIENTE', hasSv: !!v42,
       aum: n2(fin - actual), aj: !!v42 && Math.abs(fin - pm) > 0.005 };
   }
@@ -12520,7 +12519,7 @@ try {
 .s42-top { display:grid; grid-template-columns:minmax(170px,1.1fr) minmax(230px,1.5fr) minmax(200px,1fr); gap:14px; padding:12px 14px; align-items:center; cursor:pointer; }
 .s42-top h4 { margin:0; font-size:14px; font-weight:800; color:#fff; }
 .s42-mut { color:#94a3b8; font-size:11px; }
-.s42-toca { display:inline-block; margin-top:5px; font-size:10.5px; font-weight:800; color:var(--tc); border:1px solid var(--tc); padding:1px 8px; border-radius:999px; }
+.s42-ult { display:inline-block; margin-top:5px; font-size:11px; font-weight:700; color:#cbd5e1; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.14); padding:2px 9px; border-radius:6px; }
 .s42-sol { margin-top:5px; font-size:11px; color:#fca5a5; }
 .s42-big { text-align:right; }
 .s42-big .k { font-size:10.5px; color:#94a3b8; }
@@ -12571,25 +12570,25 @@ try {
   const vis = X => X.filter(x => SIM.filtro === 'all' || (SIM.filtro === 'sol' ? x.r.solicitud : SIM.filtro === 'AJ' ? x.aj : SIM.filtro === 'SIN' ? x.sinHist : x.toca === SIM.filtro && !x.sinHist)).filter(x => !SIM.q || String(x.r.punto || '').toUpperCase().includes(SIM.q.toUpperCase())).sort(ORD[SIM.orden] || ORD.n);
   function draw() {
     const X = cur(), V = vis(X);
-    const dS = V.reduce((a, x) => a + (x.toca === 'SIN' ? 0 : x.sug), 0), dF = V.reduce((a, x) => a + (x.fin - x.actual), 0);
-    const cnt = k => X.filter(x => k === 'SIN' ? x.sinHist : x.toca === k && !x.sinHist).length;
+    const dS = V.reduce((a, x) => a + (x.sinHist ? 0 : x.sug), 0), dF = V.reduce((a, x) => a + (x.fin - x.actual), 0);
+    const cnt = k => X.filter(x => k === 'SIN' ? x.sinHist : false).length;
     P.innerHTML = `<div class="s42-h"><div><h3>EVALUACIÓN DE INCREMENTOS</h3><p>Estima el siguiente aumento de cada propietario <b>según cómo ha subido hasta hoy</b>. Si siempre aumentó de a poco, no hay por qué irse más lejos. Es una evaluación: la decisión final se ve en reunión con el equipo de rastreo y las jefaturas. · ${SIM.local ? `<span class="s42-err">se guarda solo en este navegador (ejecuta ${SQLF} para guardarlo en Supabase)</span>` : '<span class="s42-ok">se guarda en Supabase</span>'}</p></div>
       <div class="flex gap-2 flex-wrap"><button class="v21-btn ok" data-s="pdf"><i class="fa-solid fa-file-pdf"></i>PDF de evaluación</button><button class="v21-btn" data-s="xlsx"><i class="fa-solid fa-file-excel"></i>Excel</button><button class="v21-btn" data-s="close">Cerrar</button></div></div>
       ${SIM.err && !SIM.local ? `<div class="v21-msg err">No se pudo leer lo guardado: ${esc(SIM.err.message)}</div>` : ''}
       <div class="s42-firma"><b>Elaborado por</b> (sale impreso en el PDF)<input data-firma="nombre" maxlength="80" placeholder="Tu nombre" value="${esc((window.__mdzMembrete && window.__mdzMembrete.firma().nombre) || '')}"><input data-firma="cargo" maxlength="80" placeholder="Tu cargo" value="${esc((window.__mdzMembrete && window.__mdzMembrete.firma().cargo) || '')}"></div>
       <div class="s42-how">
         <div><b><i>1</i>Incrementos que ya tuvo</b><p>Cuánto subió desde que empezó y de cuánto fue cada aumento. El siguiente se calcula con <b>su promedio por aumento</b> y <b>nunca pasa del mayor aumento</b> que ya aceptó.</p></div>
-        <div><b><i>2</i>Tiempo</b><p>Cada cuánto suele subir. Si ya pasó ese tiempo desde su último aumento, <b>ya le toca</b>; si no, se indica desde qué fecha le tocaría.</p></div>
+        <div><b><i>2</i>Tiempo</b><p>Cuándo fue <b>su último aumento</b> y <b>su ritmo</b>: cada cuánto suele subir. Sirve como referencia para decidir el momento.</p></div>
         <div><b><i>3</i>Tecnologías</b><p>1 tecnología: un poco menos que su promedio. 2: su promedio. 3 o 4: un poco más que su promedio (punto más importante).</p></div>
       </div>
       <div class="s42-tot">
         <div><b>${V.length}</b><span>puntos en la lista</span></div>
-        <div><b>${cnt('YA')}</b><span>ya les toca aumento</span></div>
+        <div><b>${soles(V.length ? V.reduce((a, x) => a + x.sug, 0) / V.length : 0)}</b><span>aumento estimado promedio</span></div>
         <div><b>${soles(dS)}</b><span>al mes si se aplica cada aumento sugerido</span></div>
         <div><b>${soles(dF)}</b><span>al mes con tus decisiones de hoy (${soles(dF * 12)} al año)</span></div>
       </div>
       <div class="s42-bar">
-        ${[['sol', `Piden aumento (${X.filter(x => x.r.solicitud).length})`], ['YA', `Ya les toca (${cnt('YA')})`], ['PRONTO', `Está por tocarles (${cnt('PRONTO')})`], ['NO', `Aún no (${cnt('NO')})`], ['SIN', `Sin historial (${cnt('SIN')})`], ['AJ', `✎ Ajustados por ti (${X.filter(x => x.aj).length})`], ['all', `Todos (${X.length})`]].map(([k, t]) => `<button class="s42-chip ${SIM.filtro === k ? 'on' : ''}" data-fl="${k}">${t}</button>`).join('')}
+        ${[['sol', `Piden aumento (${X.filter(x => x.r.solicitud).length})`], ['SIN', `Sin historial (${cnt('SIN')})`], ['AJ', `✎ Ajustados por ti (${X.filter(x => x.aj).length})`], ['all', `Todos (${X.length})`]].map(([k, t]) => `<button class="s42-chip ${SIM.filtro === k ? 'on' : ''}" data-fl="${k}">${t}</button>`).join('')}
         <input type="search" data-s="q" placeholder="Buscar punto…" value="${esc(SIM.q || '')}">
         <label class="s42-ord">Ordenar<select data-s="orden">${Object.keys(ORDT).map(k => `<option value="${k}" ${k === SIM.orden ? 'selected' : ''}>${ORDT[k]}</option>`).join('')}</select></label>
       </div>
@@ -12597,12 +12596,12 @@ try {
     const qi = P.querySelector('[data-s="q"]'); if (qi && SIM.focusQ) { qi.focus(); qi.setSelectionRange(qi.value.length, qi.value.length); }
   }
   function row(x) {
-    const r = x.r, tc = TOCA[x.toca].c, open = SIM.open.has(String(r.id)), dif = x.fin - x.actual;
+    const r = x.r, tc = x.sinHist ? '#94a3b8' : '#38bdf8', open = SIM.open.has(String(r.id)), dif = x.fin - x.actual;
     const tl = x.l.H.map((h, i, H) => { const d = i ? n2(h.monto - H[i - 1].monto) : null; return `<span class="${d > 0 ? 'up' : d < 0 ? 'dn' : ''}">${fmes(h.desde)}: <b>${s0(h.monto)}</b>${d ? ` (${d > 0 ? '+' : '−'}${s0(Math.abs(d))})` : i ? ' (igual)' : ' (inicio)'}${h.dudoso ? ' ⚠' : ''}</span>`; }).join('');
     return `<article class="s42-r ${open ? 'open' : ''} ${x.aj ? 'aj' : ''}" id="sim-r-${r.id}" data-id="${r.id}" style="--tc:${tc}">
       <div class="s42-top" data-tg="${r.id}">
         <div><h4>${esc(r.punto)}</h4><p class="s42-mut">N° ${r._n || ''}${r._zona ? ' · ' + esc(r._zona) : ''} · ${x.niv} tecnología${x.niv > 1 ? 's' : ''} · paga ${soles(x.actual)}</p>
-          ${x.aj ? '<span class="s42-ajt">✎ Ajustado por ti</span> ' : ''}<span class="s42-toca" style="--tc:${tc}">${TOCA[x.toca].t}${x.toca === 'NO' || x.toca === 'PRONTO' ? ' · ' + fmes(x.proxima) : ''}</span>
+          ${x.aj ? '<span class="s42-ajt">✎ Ajustado por ti</span> ' : ''}<span class="s42-ult">${esc(x.ultTxt)} · ${esc(x.ritmoTxt)}</span>
           ${r.solicitud ? `<p class="s42-sol">⚑ ${esc(r.solicitud)}</p>` : ''}</div>
         <div>${grafico(x)}</div>
         <div class="s42-big">${x.aj ? `<div class="k aj">Tu aumento · no coincide con la estimación</div><div class="v aj">${x.aum >= 0 ? '+' : '−'} S/ ${s0(Math.abs(x.aum))}</div><div class="s">nuevo pago ${soles(x.fin)} · <span class="tach">estimado +${s0(x.sug)}</span></div>`
@@ -12666,7 +12665,7 @@ try {
       'N°': x.r._n || '', 'PUNTO': x.r.punto, 'ZONA': x.r._zona || '', 'TECNOLOGÍAS': x.niv, 'PEDIDO DEL PROPIETARIO': x.r.solicitud || '',
       'INICIO': x.l.first ? fdate(x.l.first.desde) : '', 'PAGO INICIAL': x.l.first ? n2(x.l.first.monto) : '', 'PAGO ACTUAL': x.actual, 'SUBIÓ EN TOTAL': x.totalSub, 'N° DE AUMENTOS': x.l.inc.length,
       'PROMEDIO POR AUMENTO': x.prom, 'MENOR AUMENTO': x.menor, 'MAYOR AUMENTO': x.mayor, 'SUELE SUBIR CADA (AÑOS)': Math.round(x.intervalo * 10) / 10, 'ÚLTIMO AUMENTO': x.l.lastInc ? fdate(x.l.lastInc.desde) : '',
-      '¿LE TOCA?': TOCA[x.toca].t, 'DESDE CUÁNDO': x.proxima ? fdate(x.proxima) : '', 'AUMENTO ESTIMADO': x.sug, 'NUEVO PAGO ESTIMADO': x.nuevo,
+      'AUMENTO ESTIMADO': x.sug, 'NUEVO PAGO ESTIMADO': x.nuevo,
       'SUGERENCIA': DEC[x.pd], 'DECISIÓN': DEC[x.dec] || x.dec, '¿AJUSTADO POR ANDREA?': x.aj ? 'SÍ' : '', 'AUMENTO FINAL': x.aum, 'PAGO FINAL': n2(x.fin), 'INCREMENTO MENSUAL': n2(x.fin - x.actual), 'INCREMENTO ANUAL': n2((x.fin - x.actual) * 12),
       'LECTURA': x.lectura, 'COMENTARIO': x.com, 'APROBACIÓN': x.apr
     }));
@@ -12679,7 +12678,7 @@ try {
     const hrows = []; V.forEach(x => x.l.H.forEach((h, i, H) => hrows.push({ 'PUNTO': x.r.punto, 'DESDE': fdate(h.desde), 'PAGO MENSUAL': n2(h.monto), 'VARIACIÓN S/': i ? n2(h.monto - H[i - 1].monto) : '', 'POR CONFIRMAR': h.dudoso ? 'SÍ' : '' })));
     const crit = XLSX.utils.aoa_to_sheet([['Evaluación de incrementos · HUNTER CORE', ''], ['Fecha', fdate(hoy())], ['Naturaleza', 'Documento de evaluación referencial. No es una decisión final.'], [],
       ['1. Incrementos que ya tuvo', 'El siguiente aumento se calcula con el promedio por aumento del propietario y nunca pasa del mayor aumento que ya aceptó.'],
-      ['2. Tiempo', 'Cada cuánto suele subir (lo más frecuente entre sus aumentos). Si ya pasó ese tiempo desde su último aumento, ya le toca.'],
+      ['2. Tiempo', 'Fecha de su último aumento y su ritmo: cada cuánto suele subir (lo más frecuente entre sus aumentos).'],
       ['3. Tecnologías', '1 tecnología: mitad entre su menor aumento y su promedio. 2: su promedio. 3 o 4: mitad entre su promedio y su mayor aumento.'], [],
       ['Siguiente paso', 'Se sugiere una reunión con el equipo de rastreo y las jefaturas para revisar los puntos estratégicos antes de responder a los propietarios.']]);
     crit['!cols'] = [{ wch: 28 }, { wch: 110 }];
@@ -12689,19 +12688,19 @@ try {
   function exportPdf() {
     const V = vis(cur()); if (!V.length) { toast('No hay puntos con ese filtro'); return; }
     const w = window.open('', '_blank'); if (!w) { toast('Permite las ventanas emergentes para imprimir'); return; }
-    const dS = V.reduce((a, x) => a + (x.toca === 'SIN' ? 0 : x.sug), 0), dF = V.reduce((a, x) => a + (x.fin - x.actual), 0);
+    const dS = V.reduce((a, x) => a + (x.sinHist ? 0 : x.sug), 0), dF = V.reduce((a, x) => a + (x.fin - x.actual), 0);
     const ya = V.filter(x => x.toca === 'YA'), sol = V.filter(x => x.r.solicitud), noT = V.filter(x => x.toca === 'NO' || x.toca === 'PRONTO'), aj = V.filter(x => x.aj), com = V.filter(x => x.com);
     const reu = V.filter(x => x.dec === 'REUNION' || (x.niv >= 3 && x.r.solicitud));
     const PC = { YA: ['#dcfce7', '#166534'], PRONTO: ['#fef3c7', '#92400e'], NO: ['#e0f2fe', '#075985'], SIN: ['#f1f5f9', '#475569'] };
-    const pill = x => `<span class="pill" style="background:${PC[x.toca][0]};color:${PC[x.toca][1]}">${TOCA[x.toca].t}${x.toca !== 'YA' && x.proxima ? ' · ' + fmes(x.proxima) : ''}</span>`;
+    const pill = x => `<span class="ult">${esc(x.ultTxt)}<br><small>${esc(x.ritmoTxt)}</small></span>`;
     const flag = x => x.r.solicitud ? `<span class="flag">⚑ ${esc(x.r.solicitud)}</span>` : '';
     const ajp = '<span class="ajp">✎ Ajustado</span>';
     const aumCell = x => x.aj ? `<span class="tach">+${s0(x.sug)}</span><br><b class="vio">${x.aum >= 0 ? '+' : '−'}${s0(Math.abs(x.aum))}</b>` : `<b>+${s0(x.sug)}</b>`;
-    const resumen = `<table class="t"><thead><tr><th>Punto</th><th class="c">Tec.</th><th class="n">Paga hoy</th><th>Cómo ha subido</th><th>¿Le toca?</th><th class="n">Aumento</th><th class="n">Nuevo pago</th><th>Decisión</th></tr></thead><tbody>${V.map(x => `<tr class="${x.aj ? 'rowaj' : ''}"><td><b>${esc(x.r.punto)}</b>${x.aj ? ' ' + ajp : ''}${x.r.solicitud ? '<br>' + flag(x) : ''}</td><td class="c"><span class="tec">${x.niv}</span></td><td class="n">${s0(x.actual)}</td><td><small>${x.sinHist ? 'Sin aumentos registrados' : `+${s0(x.totalSub)} en ${x.l.inc.length} aumento${x.l.inc.length > 1 ? 's' : ''} desde ${x.l.first.desde.slice(0, 4)} · prom. ${s0(x.prom)}`}</small></td><td>${pill(x)}</td><td class="n">${aumCell(x)}</td><td class="n">${s0(x.aj ? x.fin : x.nuevo)}</td><td><small>${esc(DEC[x.dec])}${x.apr !== 'PENDIENTE' ? ' · <b>' + x.apr.toLowerCase() + '</b>' : ''}</small>${x.com ? `<div class="mcom">💬 ${esc(x.com)}</div>` : ''}</td></tr>`).join('')}</tbody></table>`;
-    const fichas = V.map(x => `<section class="f ${x.aj ? 'faj' : ''}" style="--sc:${PC[x.toca][1]}"><div class="fh"><div><h3>${esc(x.r.punto)} ${x.aj ? ajp : ''}</h3><p class="mm">${x.r._zona ? esc(x.r._zona) + ' · ' : ''}<span class="tec">${x.niv}</span> tecnología${x.niv > 1 ? 's' : ''} · paga ${soles(x.actual)}</p>${flag(x)}</div>
+    const resumen = `<table class="t"><thead><tr><th>Punto</th><th class="c">Tec.</th><th class="n">Paga hoy</th><th>Cómo ha subido</th><th>Último aumento · ritmo</th><th class="n">Aumento</th><th class="n">Nuevo pago</th><th>Decisión</th></tr></thead><tbody>${V.map(x => `<tr class="${x.aj ? 'rowaj' : ''}"><td><b>${esc(x.r.punto)}</b>${x.aj ? ' ' + ajp : ''}${x.r.solicitud ? '<br>' + flag(x) : ''}</td><td class="c"><span class="tec">${x.niv}</span></td><td class="n">${s0(x.actual)}</td><td><small>${x.sinHist ? 'Sin aumentos registrados' : `+${s0(x.totalSub)} en ${x.l.inc.length} aumento${x.l.inc.length > 1 ? 's' : ''} desde ${x.l.first.desde.slice(0, 4)} · prom. ${s0(x.prom)}`}</small></td><td>${pill(x)}</td><td class="n">${aumCell(x)}</td><td class="n">${s0(x.aj ? x.fin : x.nuevo)}</td><td><small>${esc(DEC[x.dec])}${x.apr !== 'PENDIENTE' ? ' · <b>' + x.apr.toLowerCase() + '</b>' : ''}</small>${x.com ? `<div class="mcom">💬 ${esc(x.com)}</div>` : ''}</td></tr>`).join('')}</tbody></table>`;
+    const fichas = V.map(x => `<section class="f ${x.aj ? 'faj' : ''}" style="--sc:${x.sinHist ? '#94a3b8' : '#1e3a8a'}"><div class="fh"><div><h3>${esc(x.r.punto)} ${x.aj ? ajp : ''}</h3><p class="mm">${x.r._zona ? esc(x.r._zona) + ' · ' : ''}<span class="tec">${x.niv}</span> tecnología${x.niv > 1 ? 's' : ''} · paga ${soles(x.actual)}</p>${flag(x)}</div>
       <div class="fbig">${x.aj ? `<small>Aumento ajustado</small><b class="vio">${x.aum >= 0 ? '+' : '−'} S/ ${s0(Math.abs(x.aum))}</b><small>estimado <span class="tach">+${s0(x.sug)}</span> · nuevo pago ${soles(x.fin)}</small>` : `<small>Aumento estimado</small><b>+ S/ ${s0(x.sug)}</b><small>nuevo pago ${soles(x.nuevo)}</small>`}<div style="margin-top:4px">${pill(x)}</div></div></div>
       ${x.com ? `<div class="com"><b>Comentario de la evaluadora</b>${esc(x.com)}</div>` : ''}
-      <div class="fg"><div>${grafico(x, 330, 120, true)}<p class="tl">${x.l.H.map((h, i, H) => `${fmes(h.desde)}: ${s0(h.monto)}${i && Math.abs(h.monto - H[i - 1].monto) >= 0.01 ? ` (${h.monto > H[i - 1].monto ? '+' : '−'}${s0(Math.abs(h.monto - H[i - 1].monto))})` : ''}${h.dudoso ? ' ⚠' : ''}`).join(' · ')}</p></div>
+      <div class="fg"><div>${grafico(x, 300, 110, true)}</div>
       <div><p><i class="nb">1</i><b>Incrementos que ya tuvo.</b> ${esc(x.texInc)}</p><p><i class="nb">2</i><b>Tiempo.</b> ${esc(x.texTiempo)}</p><p><i class="nb">3</i><b>Tecnologías.</b> ${esc(x.texTec)}</p><p class="le">${esc(x.lectura)}${x.notaSol ? ' ' + esc(x.notaSol) : ''}</p>
       <p class="res">Decisión: <b>${esc(DEC[x.dec])}</b>${Math.abs(x.fin - x.actual) > 0.005 ? ` → <b>${soles(x.fin)}</b>` : ''}${x.aj ? ` <span class="vio">(la estimación era +${s0(x.sug)}; se ajustó a ${x.aum >= 0 ? '+' : '−'}${s0(Math.abs(x.aum))})</span>` : ''} · Aprobación: <b>${esc(x.apr.charAt(0) + x.apr.slice(1).toLowerCase())}</b></p></div></div></section>`).join('');
     w.document.write(window.__mbDoc(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Evaluación de incrementos ${hoy()}</title><style>
@@ -12718,19 +12717,19 @@ try {
       .ley{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:10.5px;color:#475569;margin:6px 0 8px}
       table.t{border-collapse:collapse;width:100%}.t th{background:#1e3a8a;color:#fff;font-size:10.5px;padding:6px;text-align:left}.t td{border-bottom:1px solid #e2e8f0;padding:6px;vertical-align:top}.t tbody tr:nth-child(even){background:#f8fafc}.t tr.rowaj{background:#faf5ff !important}.t tr.rowaj td:first-child{box-shadow:inset 4px 0 0 #9333ea}
       .t .n{text-align:right}.t .c{text-align:center}small{color:#64748b}
-      .pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:10px;font-weight:700;white-space:nowrap}
+      .pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:10px;font-weight:700;white-space:nowrap}.ult{font-size:10px;color:#334155;line-height:1.3}.fbig .ult{display:inline-block;margin-top:3px;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:5px;padding:2px 7px;text-align:right}
       .flag{display:inline-block;margin-top:2px;background:#fee2e2;color:#b91c1c;border:1px solid #fecaca;padding:0 7px;border-radius:4px;font-size:10px;font-weight:700}
       .ajp{display:inline-block;background:#9333ea;color:#fff;padding:0 7px;border-radius:99px;font-size:9.5px;font-weight:700;vertical-align:middle}
       .vio{color:#7e22ce}.tach{text-decoration:line-through;color:#94a3b8}
       .tec{display:inline-grid;place-items:center;width:17px;height:17px;border-radius:50%;background:#e0e7ff;color:#3730a3;font-weight:800;font-size:10px}
       .mcom{margin-top:4px;background:#fef9c3;border-left:3px solid #eab308;padding:3px 6px;font-size:10px;color:#713f12}
-      .f{border:1px solid #e2e8f0;border-left:5px solid var(--sc);border-radius:6px;padding:11px 13px;margin:10px 0;page-break-inside:avoid}.f.faj{border-left-color:#9333ea;background:#fdfaff}
-      .fh{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.fh h3{margin:0;font-size:15px;color:#0f172a}.mm{color:#64748b;margin:2px 0 3px}
-      .fbig{text-align:right;min-width:170px}.fbig small{display:block}.fbig b{display:block;font-size:20px;color:#15803d;line-height:1.15}.fbig b.vio{color:#7e22ce}
-      .com{margin:8px 0 6px;background:#fef9c3;border:1px solid #fde047;border-left:5px solid #eab308;padding:8px 11px;font-size:12px;color:#422006}.com b{display:block;font-size:9.5px;letter-spacing:.07em;text-transform:uppercase;color:#a16207;margin-bottom:2px}
-      .fg{display:grid;grid-template-columns:330px 1fr;gap:14px;margin-top:6px}.fg p{margin:0 0 5px}.tl{font-size:10px;color:#64748b}
+      .f{border:1px solid #e2e8f0;border-left:5px solid var(--sc);border-radius:6px;padding:7px 10px;margin:7px 0;page-break-inside:avoid;break-inside:avoid}.f.faj{border-left-color:#9333ea;background:#fdfaff}
+      .fh{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.fh h3{margin:0;font-size:13.5px;color:#0f172a}.mm{color:#64748b;margin:1px 0 2px;font-size:10px}
+      .fbig{text-align:right;min-width:160px}.fbig small{display:block;font-size:9.5px}.fbig b{display:block;font-size:17px;color:#15803d;line-height:1.15}.fbig b.vio{color:#7e22ce}
+      .com{margin:5px 0 4px;background:#fef9c3;border:1px solid #fde047;border-left:5px solid #eab308;padding:5px 9px;font-size:11px;color:#422006}.com b{display:block;font-size:9.5px;letter-spacing:.07em;text-transform:uppercase;color:#a16207;margin-bottom:2px}
+      .fg{display:grid;grid-template-columns:300px 1fr;gap:10px;margin-top:3px;font-size:9.8px;line-height:1.38}.fg p{margin:0 0 3px}.tl{font-size:10px;color:#64748b}
       .nb{font-style:normal;display:inline-grid;place-items:center;width:15px;height:15px;border-radius:50%;background:#1e3a8a;color:#fff;font-size:9px;margin-right:5px;vertical-align:1px}
-      .le{background:#eff6ff;border-left:3px solid #3b82f6;padding:5px 8px;color:#1e3a8a}.res{border-top:1px dashed #cbd5e1;padding-top:5px}
+      .le{background:#eff6ff;border-left:3px solid #3b82f6;padding:3px 7px;color:#1e3a8a}.res{border-top:1px dashed #cbd5e1;padding-top:3px}
       ul{margin:4px 0 0 18px;padding:0}li{margin:4px 0}
       .next{background:linear-gradient(120deg,#eff6ff,#ecfeff);border:1px solid #bfdbfe;border-left:6px solid #1e3a8a;padding:11px 14px;border-radius:6px}
       .firma{display:grid;grid-template-columns:repeat(3,1fr);gap:30px;margin-top:46px;text-align:center;font-size:10.5px}.firma div{border-top:1px solid #334155;padding-top:4px}
@@ -12738,14 +12737,12 @@ try {
       <div class="band"><h1>Evaluación de incrementos de alquiler de puntos</h1><p>HUNTER CORE · Directorio de antenas · ${fdate(hoy())} · ${V.length} punto(s) evaluado(s) · orden: ${ORDT[SIM.orden] || ORDT.n}</p><span class="tag">DOCUMENTO DE EVALUACIÓN · NO ES DECISIÓN FINAL</span></div><div class="wrap">
       <div class="aviso"><b>Importante.</b> Las cifras son una estimación referencial hecha con el historial de pagos de cada propietario. No constituyen una decisión ni un compromiso con los propietarios: la decisión final se tomará en reunión con el equipo de rastreo y las jefaturas.</div>
       <h2><i>1</i>Objetivo</h2><p>Estimar cuánto podría subir el alquiler de cada punto en su siguiente aumento, respetando la forma en que cada propietario ha negociado hasta hoy, para responder a los pedidos de aumento con un criterio uniforme y evitar aumentos mayores a los que el propio historial justifica.</p>
-      <h2><i>2</i>Criterios de evaluación</h2><div class="cr"><div><b>① Incrementos que ya tuvo</b>Cuánto subió desde que empezó y de cuánto fue cada aumento. El siguiente se calcula con su promedio por aumento y nunca pasa del mayor aumento que ya aceptó.</div><div><b>② Tiempo</b>Cada cuánto suele subir (lo más frecuente entre sus aumentos). Si ya pasó ese tiempo desde su último aumento, le toca; si no, se indica desde cuándo.</div><div><b>③ Tecnologías</b>1 tecnología: un poco menos que su promedio. 2: su promedio. 3 o 4: un poco más que su promedio, por ser un punto más importante.</div></div>
-      <h2><i>3</i>Resumen</h2><div class="k"><div style="--c:#1e3a8a"><b>${V.length}</b>puntos evaluados</div><div style="--c:#15803d"><b>${ya.length}</b>ya les toca aumento</div><div style="--c:#b91c1c"><b>${sol.length}</b>propietarios con pedido</div><div style="--c:#0e7490"><b>${soles(dS)}</b>más al mes según la estimación</div><div style="--c:#7e22ce"><b>${soles(dF)}</b>más al mes con las decisiones (${soles(dF * 12)} al año)</div></div>
-      <div class="ley"><b>Cómo leer:</b> ${pill({ toca: 'YA' })} ${pill({ toca: 'PRONTO' })} ${pill({ toca: 'NO' })} <span class="flag">⚑ Pedido del propietario</span> ${ajp} <span>= monto distinto a la estimación</span> <span class="mcom" style="margin:0">💬 comentario</span></div>${resumen}
-      <h2><i>4</i>Detalle por punto</h2><p class="sub">Línea azul: pago mensual real. Línea verde punteada: siguiente aumento estimado (morada si se ajustó). Borde del recuadro: color del estado; morado = ajustado por la evaluadora.</p>${fichas}
+      <h2><i>2</i>Criterios de evaluación</h2><div class="cr"><div><b>① Incrementos que ya tuvo</b>Cuánto subió desde que empezó y de cuánto fue cada aumento. El siguiente se calcula con su promedio por aumento y nunca pasa del mayor aumento que ya aceptó.</div><div><b>② Tiempo</b>Fecha de su último aumento y su ritmo: cada cuánto suele subir (lo más frecuente entre sus aumentos). Es una referencia para decidir el momento.</div><div><b>③ Tecnologías</b>1 tecnología: un poco menos que su promedio. 2: su promedio. 3 o 4: un poco más que su promedio, por ser un punto más importante.</div></div>
+      <h2><i>3</i>Resumen</h2><div class="k"><div style="--c:#1e3a8a"><b>${V.length}</b>puntos evaluados</div><div style="--c:#15803d"><b>${soles(V.length ? V.reduce((a, x) => a + x.sug, 0) / V.length : 0)}</b>aumento estimado promedio</div><div style="--c:#b91c1c"><b>${sol.length}</b>propietarios con pedido</div><div style="--c:#0e7490"><b>${soles(dS)}</b>más al mes según la estimación</div><div style="--c:#7e22ce"><b>${soles(dF)}</b>más al mes con las decisiones (${soles(dF * 12)} al año)</div></div>
+      <div class="ley"><b>Cómo leer:</b> <span class="flag">⚑ Pedido del propietario</span> ${ajp} <span>= monto distinto a la estimación</span> <span class="mcom" style="margin:0">💬 comentario</span></div>${resumen}
+      <h2><i>4</i>Detalle por punto</h2><p class="sub">Línea azul: pago mensual real. Línea verde punteada: siguiente aumento estimado (morada si se ajustó). Borde morado = monto ajustado por la evaluadora.</p>${fichas}
       <h2><i>5</i>Conclusiones</h2><ul>
         <li>Los aumentos estimados siguen la línea de cada propietario: ninguno supera el mayor aumento que ese propietario ya tuvo.${V.some(x => x.sinHist) ? ' Los puntos sin historial usan una referencia general y deben confirmarse.' : ''}</li>
-        ${ya.length ? `<li><b style="color:#15803d">${ya.length} punto(s) ya cumplieron</b> su tiempo habitual entre aumentos: ${ya.map(x => esc(x.r.punto)).join(', ')}.</li>` : ''}
-        ${noT.length ? `<li><b style="color:#075985">${noT.length} punto(s) aún no cumplen</b> su tiempo habitual; se sugiere esperar a la fecha indicada o, si insisten, ofrecer su menor aumento: ${noT.map(x => esc(x.r.punto) + ' (' + fmes(x.proxima) + ')').join(', ')}.</li>` : ''}
         ${sol.length ? `<li><b style="color:#b91c1c">${sol.length} propietario(s) han pedido</b> aumento o algún cambio: ${sol.map(x => esc(x.r.punto)).join(', ')}.</li>` : ''}
         ${aj.length ? `<li><b style="color:#7e22ce">${aj.length} punto(s) con un monto distinto a la estimación</b>, a criterio de la evaluadora: ${aj.map(x => `${esc(x.r.punto)} (estimado +${s0(x.sug)} → ${x.aum >= 0 ? '+' : '−'}${s0(Math.abs(x.aum))})`).join(', ')}.</li>` : ''}
         <li>Los pedidos por luz conviene tratarlos como pago por consumo real (medidor y recibos), y los de techado como pago único, no como aumento mensual.</li></ul>
@@ -12764,7 +12761,7 @@ try {
     SIM.rows = rows.filter(r => (r._mens || 0) > 0 || (r._hist || []).length);
     P.innerHTML = '<div class="v21-msg ok">Preparando la evaluación…</div>'; M.classList.remove('hidden');
     await loadSaved();
-    if (!SIM.rows.some(r => r.solicitud)) SIM.filtro = 'YA';
+    if (!SIM.rows.some(r => r.solicitud) || !['sol', 'SIN', 'AJ', 'all'].includes(SIM.filtro)) SIM.filtro = SIM.rows.some(r => r.solicitud) ? 'sol' : 'all';
     draw(); P.scrollTop = 0;
   }
   window.__mdzSimulador = openSim;

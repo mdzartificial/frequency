@@ -1,7 +1,7 @@
 // HUNTER CORE · service worker v38
 // Página y archivos propios (index.html, hunter.css, hunter.js, hunter-3d.js): primero internet, copia guardada solo si no hay conexión.
 // Así nadie se queda con una versión vieja después de que subes cambios a GitHub.
-const VERSION = 'hunter-v43';
+const VERSION = 'hunter-v44';
 const CORE = ['./', './index.html', './hunter.css', './hunter.js', './hunter-3d.js', './manifest.webmanifest', './icons/icons/icon-192.png', './icons/icons/icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => Promise.all(CORE.map(u => c.add(u).catch(() => null)))).then(() => self.skipWaiting()));
