@@ -1,5 +1,5 @@
-/* HUNTER CORE v44 · código de la app (antes estaba dentro de index.html). No editar a mano: se genera con build38.py */
-window.__mdzBuild = "v44";
+/* HUNTER CORE v45 · código de la app (antes estaba dentro de index.html). No editar a mano: se genera con build38.py */
+window.__mdzBuild = "v45";
 /* ===== hunter-v43-membrete-js ===== */
 try {
 /* =====================================================================
@@ -9566,6 +9566,7 @@ try {
     });
     const recData = await getRecuperos();
     try { if (typeof window.__mdzV30GeSheet === 'function') await window.__mdzV30GeSheet(wb, { C, fill, font, thin, boxBorder, center, left, xd, p2, helpers }); } catch (e) { console.error('[v30] hoja grupo electrógeno', e); }
+    try { if (typeof window.__mdzV45Heat === 'function') await window.__mdzV45Heat(wb, recData, { C, fill, font, thin, boxBorder, center, left, xd, p2, helpers }); } catch (e) { console.error('[v45] mapa de calor', e); }
 
     /* ===== Hoja 2: Base de Datos ===== */
     const db = wb.addWorksheet('Base de Datos', {
@@ -9630,7 +9631,9 @@ try {
     return { data: (R.data || []).filter(r => r.date instanceof Date && !isNaN(r.date)), err: R.err || '' };
   }
   const MES = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'];
-  const TECH = [['GPS', 'GPS (todas las líneas)'], ['LOJACK', 'LOJACK'], ['DETEKTOR', 'DETEKTOR'], ['OTROS', 'OTROS / SIN DISPOSITIVO']];
+  const TECH = [['GPS', 'GPS (solo GPS)'], ['GPS_DK', 'GPS / DETEKTOR'], ['GPS_LJ', 'GPS / LOJACK'], ['LOJACK', 'LOJACK'], ['DETEKTOR', 'DETEKTOR'], ['OTROS', 'OTROS / SIN DISPOSITIVO']];
+  // v45: combinación tal como viene en el Excel (GPS / DETEKTOR ya no se cuenta solo como GPS)
+  const combo = r => { const t = String(r.devRaw || '').toUpperCase(), g = r.cls === 'GPS' || /GPS|HUNTER|AMI|360/.test(t), d = /DETEK/.test(t), l = /LOJACK|VLU/.test(t); return g && d ? 'GPS_DK' : g && l ? 'GPS_LJ' : g ? 'GPS' : l ? 'LOJACK' : d ? 'DETEKTOR' : 'OTROS'; };
   const FRANJAS = ['MADRUGADA (00-06 h)', 'MAÑANA (06-12 h)', 'TARDE (12-18 h)', 'NOCHE (18-24 h)', 'SIN HORA REGISTRADA'];
   const franja = h => h == null ? FRANJAS[4] : FRANJAS[Math.min(3, Math.floor(h / 6))];
   const median = a => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
@@ -9655,8 +9658,9 @@ try {
       const partial = i === 11 && new Date(today.getTime() + 864e5).getDate() !== 1;
       months.push({ d, partial, label: `${MES[d.getMonth()]} ${d.getFullYear()}${partial ? ' (parcial)' : ''}`, robos: rs.length, rec: rs.filter(r => r.recovered).length, med: recH(rs) });
     }
-    const techLabel = c => (TECH.find(t => t[0] === c) || TECH[3])[1];
-    const tech = TECH.map(([k, lbl]) => { const rs = P.filter(r => (r.cls || 'OTROS') === k || (k === 'OTROS' && !TECH.slice(0, 3).some(t => t[0] === r.cls))); return { lbl, robos: rs.length, rec: rs.filter(r => r.recovered).length, med: recH(rs) }; });
+    const techLabel = r => (TECH.find(t => t[0] === combo(r)) || TECH[TECH.length - 1])[1];
+    const pres = { gps: P.filter(r => /^GPS/.test(combo(r))), dk: P.filter(r => /DETEK/.test(String(r.devRaw || '').toUpperCase())), lj: P.filter(r => /LOJACK|VLU/.test(String(r.devRaw || '').toUpperCase())) };
+    const tech = TECH.map(([k, lbl]) => { const rs = P.filter(r => combo(r) === k); return { lbl, robos: rs.length, rec: rs.filter(r => r.recovered).length, med: recH(rs) }; });
     const zoneOf = r => r.zone || 'SIN DISTRITO';
     const zc = {}; P.forEach(r => { const z = zoneOf(r); (zc[z] = zc[z] || []).push(r); });
     const zones = Object.entries(zc).map(([z, rs]) => ({ z, robos: rs.length, rec: rs.filter(r => r.recovered).length, open30: rs.filter(r => !r.recovered && (r.daysOpen || 0) > 30).length }))
@@ -9670,7 +9674,7 @@ try {
     const histRate = rate(all.filter(r => r.recovered).length, all.length);
     const open30 = P.filter(r => !r.recovered && (r.daysOpen || 0) > 30).length;
     const tot12 = P12.length, rec12 = P12.filter(r => r.recovered).length;
-    return { start: startM, start12: start, end, today, P, P12, months, tech, zones, fr, brands, last30, prev30, tot, rec, rate: rate(rec, tot), histRate, medAll: recH(P), open30, techLabel, zoneOf, all,
+    return { start: startM, start12: start, end, today, P, P12, months, tech, zones, fr, brands, last30, prev30, tot, rec, rate: rate(rec, tot), histRate, medAll: recH(P), open30, techLabel, zoneOf, all, pres,
       tot12, rec12, rate12: rate(rec12, tot12), med12: recH(P12), mesTxt: `${MES[startM.getMonth()]} ${startM.getFullYear()}` };
   }
 
@@ -9687,7 +9691,8 @@ try {
     }
     const zl = A.zones.filter(z => z.robos >= 5).sort((a, b) => rate(a.rec, a.robos) - rate(b.rec, b.robos))[0];
     if (zl) out.push(`Menor efectividad: ${zl.z} recupera solo el ${pctTxt(rate(zl.rec, zl.robos))} de sus ${zl.robos} robos. Se recomienda evaluar la cobertura de RF en esa zona.`);
-    const tk = A.tech.filter(t => t.robos >= 5).sort((a, b) => rate(b.rec, b.robos) - rate(a.rec, a.robos));
+    const tk = A.tech.filter(t => t.robos >= 3).sort((a, b) => rate(b.rec, b.robos) - rate(a.rec, a.robos));
+    if (A.pres && A.tot) out.push(`Tecnologías presentes en los vehículos robados del mes (un vehículo puede tener más de una): GPS ${A.pres.gps.length} (${A.pres.gps.filter(r => r.recovered).length} recuperados) · DETEKTOR ${A.pres.dk.length} (${A.pres.dk.filter(r => r.recovered).length} recuperados) · LOJACK ${A.pres.lj.length} (${A.pres.lj.filter(r => r.recovered).length} recuperados). La combinación GPS / DETEKTOR se muestra aparte en la tabla 2.`);
     if (tk.length >= 2) out.push(`Por tecnología, ${tk[0].lbl} logra la mejor tasa (${pctTxt(rate(tk[0].rec, tk[0].robos))}) y ${tk[tk.length - 1].lbl} la más baja (${pctTxt(rate(tk[tk.length - 1].rec, tk[tk.length - 1].robos))}).`);
     const fk = A.fr.filter(f => f.f !== FRANJAS[4]).sort((a, b) => b.robos - a.robos)[0];
     if (fk && fk.robos && A.tot) out.push(`Franja horaria crítica: ${fk.f.toLowerCase()} concentra el ${pctTxt(fk.robos / A.tot)} de los robos. Conviene reforzar el monitoreo de consola en ese horario.`);
@@ -9731,9 +9736,9 @@ try {
 
     // Filas de las tablas
     const R1 = 13, RT1 = R1 + 12;          // meses 13..24, total 25
-    const R2 = 29, RT2 = R2 + TECH.length; // tecnologías 29..32, total 33
-    const R3 = 38;                         // distritos 38..47
-    const R4 = 51;                         // franjas / marcas 51..55
+    const R2 = 29, RT2 = R2 + TECH.length; // v45: tecnologías 29..34, total 35 (lo de abajo bajó 2 filas)
+    const R3 = 40;                         // distritos 38..47
+    const R4 = 53;                         // franjas / marcas 51..55
     const v30 = A.prev30 ? A.last30 / A.prev30 - 1 : null;
     kpiCards([
       ['B', 'C', `ROBOS DEL MES (${A.mesTxt})`, C.navy, { formula: `C${RT1 - 1}`, result: A.tot }, '#,##0', C.navy, C.white, `12 meses: ${A.tot12} (prom. ${(A.tot12 / 12).toFixed(1)}/mes)`],
@@ -9803,10 +9808,10 @@ try {
     }
 
     // 3. Focos por distrito
-    ws.getRow(35).addPageBreak();
+    ws.getRow(37).addPageBreak();
     const medZ = median(A.zones.map(z => z.robos)) || 0;
-    section(36, `3. FOCOS DE ROBO DEL MES (${A.mesTxt}): TOP 10 DISTRITOS Y NIVEL DE RIESGO`);
-    head(37, [['B37', 'Distrito'], ['C37', 'Robos'], ['D37', '% del total'], ['E37', 'Recuperados'], ['F37', '% Recupero'], ['G37', 'No recuperados'], ['H37', 'Abiertos > 30 días'], ['I37', 'Nivel de riesgo']]);
+    section(38, `3. FOCOS DE ROBO DEL MES (${A.mesTxt}): TOP 10 DISTRITOS Y NIVEL DE RIESGO`);
+    head(39, [['B39', 'Distrito'], ['C39', 'Robos'], ['D39', '% del total'], ['E39', 'Recuperados'], ['F39', '% Recupero'], ['G39', 'No recuperados'], ['H39', 'Abiertos > 30 días'], ['I39', 'Nivel de riesgo']]);
     for (let i = 0; i < 10; i++) {
       const z = A.zones[i], r = R3 + i, bg = i % 2 ? C.slate0 : C.white; ws.getRow(r).height = 20;
       if (!z) { ['B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'].forEach(c => cell(`${c}${r}`, c === 'B' ? '-' : '', st(bg))); continue; }
@@ -9824,11 +9829,11 @@ try {
     }
 
     // 4. Franja horaria + 5. Marcas
-    ws.getRow(49).height = 22;
+    ws.getRow(51).height = 22;
     const sec2 = (range, text) => mergeStyle(range, text, { font: font(C.navy, 11, true), fill: fill(C.slate0), alignment: left, border: { left: { style: 'thick', color: { argb: C.blue } }, bottom: thin(C.slate3) } });
-    sec2('B49:F49', `4. FRANJA HORARIA DE LOS ROBOS — ${A.mesTxt}`);
-    sec2('H49:M49', `5. MARCAS MÁS AFECTADAS — ${A.mesTxt}`);
-    head(50, [['B50', 'Franja horaria'], ['C50', 'Robos'], ['D50', '% del total'], ['E50', 'Recuperados'], ['F50', '% Recupero'], ['H50:I50', 'Marca'], ['J50', 'Robos'], ['K50', '% del total'], ['L50', 'Recuperados'], ['M50', '% Recupero']]);
+    sec2('B51:F51', `4. FRANJA HORARIA DE LOS ROBOS — ${A.mesTxt}`);
+    sec2('H51:M51', `5. MARCAS MÁS AFECTADAS — ${A.mesTxt}`);
+    head(52, [['B52', 'Franja horaria'], ['C52', 'Robos'], ['D52', '% del total'], ['E52', 'Recuperados'], ['F52', '% Recupero'], ['H52:I52', 'Marca'], ['J52', 'Robos'], ['K52', '% del total'], ['L52', 'Recuperados'], ['M52', '% Recupero']]);
     const frMax = Math.max(...A.fr.slice(0, 4).map(f => f.robos));
     A.fr.forEach((f, i) => {
       const r = R4 + i, bg = i % 2 ? C.slate0 : C.white, hot = f.robos === frMax && f.robos > 0 && i < 4; ws.getRow(r).height = 20;
@@ -9849,9 +9854,9 @@ try {
     }
 
     // 6. Conclusiones
-    ws.getRow(56).addPageBreak();
-    section(57, '6. CONCLUSIONES Y RECOMENDACIONES PARA GERENCIA');
-    let rr = 58;
+    ws.getRow(58).addPageBreak();
+    section(59, '6. CONCLUSIONES Y RECOMENDACIONES PARA GERENCIA');
+    let rr = 60;
     conclusiones(A, dispGlobal).forEach((t, i) => {
       ws.getRow(rr).height = 32;
       mergeStyle(`B${rr}:M${rr}`, `${i + 1}.  ${t}`, { font: font(C.navy, 10), fill: fill(i % 2 ? C.slate0 : C.white), alignment: { horizontal: 'left', vertical: 'middle', wrapText: true, indent: 1 }, border: { left: { style: 'medium', color: { argb: C.blue } }, bottom: thin(C.slate2) } });
@@ -9874,7 +9879,7 @@ try {
     dt.getRow(1).height = 30;
     A.P12.forEach((r, i) => {
       const row = dt.getRow(i + 2), bg = i % 2 ? C.slate0 : C.white;
-      const vals = [xd(r.date), `${MES[r.date.getMonth()]} ${r.date.getFullYear()}`, r.op ?? '-', A.zoneOf(r), r.type || '-', r.brand || 'SIN DATO', r.model || '-', A.techLabel(r.cls), r.devRaw || '-', r.mod || '-', r.ins || '-', r.status || '-', r.recovered ? 'SI' : 'NO', r.recovered && r.trec ? +(r.trec / 60).toFixed(1) : '-', r.recovered ? '-' : (r.daysOpen ?? '-'), franja(r.hour)];
+      const vals = [xd(r.date), `${MES[r.date.getMonth()]} ${r.date.getFullYear()}`, r.op ?? '-', A.zoneOf(r), r.type || '-', r.brand || 'SIN DATO', r.model || '-', A.techLabel(r), r.devRaw || '-', r.mod || '-', r.ins || '-', r.status || '-', r.recovered ? 'SI' : 'NO', r.recovered && r.trec ? +(r.trec / 60).toFixed(1) : '-', r.recovered ? '-' : (r.daysOpen ?? '-'), franja(r.hour)];
       vals.forEach((v, j) => {
         const c = row.getCell(j + 1); c.value = v; c.font = font(C.navy, 9, j === 12); c.fill = fill(bg); c.border = boxBorder(C.slate2);
         c.alignment = [3, 5, 6, 7, 8, 9, 10, 11].includes(j) ? { horizontal: 'left', vertical: 'middle', indent: 1 } : center;
@@ -9890,7 +9895,7 @@ try {
     return [
       { xml: chartRecMensual(A, RS, R1, RT1 - 1), from: [8, 11], to: [13, RT1] },
       { xml: chartRecTech(A, RS, R2), from: [7, 27], to: [13, RT2 + 1] },
-      { xml: chartRecZonas(A, RS, R3), from: [9, 36], to: [13, R3 + 9] }
+      { xml: chartRecZonas(A, RS, R3), from: [9, 38], to: [13, R3 + 9] }
     ];
   }
 
@@ -9908,7 +9913,7 @@ try {
   }
   function chartRecZonas(A, RS, a) {
     const zs = A.zones.length ? A.zones : [{ z: '-', robos: 0, rec: 0 }], z = a + zs.length - 1, cats = zs.map(x => x.z), catF = `${RS}!$B$${a}:$B$${z}`;
-    const ser = (i, col, name, vals, hex) => `<c:ser><c:idx val="${i}"/><c:order val="${i}"/><c:tx>${strRef(`${RS}!$${col}$37`, [name])}</c:tx><c:spPr>${solid(hex)}<a:ln w="9525">${solid('FFFFFF')}</a:ln></c:spPr><c:invertIfNegative val="0"/>${dl('#,##0;-#,##0;;', 'FFFFFF', 'ctr', 800)}<c:cat>${strRef(catF, cats)}</c:cat><c:val>${numRef(`${RS}!$${col}$${a}:$${col}$${z}`, vals, '#,##0')}</c:val></c:ser>`;
+    const ser = (i, col, name, vals, hex) => `<c:ser><c:idx val="${i}"/><c:order val="${i}"/><c:tx>${strRef(`${RS}!$${col}$39`, [name])}</c:tx><c:spPr>${solid(hex)}<a:ln w="9525">${solid('FFFFFF')}</a:ln></c:spPr><c:invertIfNegative val="0"/>${dl('#,##0;-#,##0;;', 'FFFFFF', 'ctr', 800)}<c:cat>${strRef(catF, cats)}</c:cat><c:val>${numRef(`${RS}!$${col}$${a}:$${col}$${z}`, vals, '#,##0')}</c:val></c:ser>`;
     return space(`${title('Top 10 distritos: recuperados vs. no recuperados')}<c:autoTitleDeleted val="0"/><c:plotArea><c:layout/><c:barChart><c:barDir val="bar"/><c:grouping val="stacked"/><c:varyColors val="0"/>${ser(0, 'E', 'Recuperados', zs.map(x => x.rec), '16A34A')}${ser(1, 'G', 'No recuperados', zs.map(x => x.robos - x.rec), 'DC2626')}<c:gapWidth val="45"/><c:overlap val="100"/><c:axId val="111"/><c:axId val="222"/></c:barChart>${axes('l', 'b', '#,##0', { reverse: true, catSz: 700 })}<c:spPr><a:noFill/></c:spPr></c:plotArea>${legend}`);
   }
 
@@ -9994,6 +9999,8 @@ try {
       const y = x.replace(/(<cfRule type="dataBar"[^>]*>[\s\S]*?<\/dataBar>)<extLst>[\s\S]*?<\/extLst>(<\/cfRule>)/g, '$1$2');
       if (y !== x) zip.file(f, y);
     }
+    // v45: la imagen del mapa de calor (ExcelJS pone editAs en oneCellAnchor, no válido en el esquema)
+    for (const f of Object.keys(zip.files).filter(f => /^xl\/drawings\/drawing\d+\.xml$/.test(f))) { const x = await zip.file(f).async('string'); const y = x.replace(/<xdr:oneCellAnchor editAs="[^"]*">/g, '<xdr:oneCellAnchor>'); if (y !== x) zip.file(f, y); }
 
     let ct = await zip.file('[Content_Types].xml').async('string');
     const ov = overrides.join('');
@@ -13165,7 +13172,7 @@ try {
   });
 
   window.__mdzRecExtra = Object.assign(window.__mdzRecExtra || {}, { tray: rows => { try { paint(rows); } catch (e) { console.error('[v36]', e); const k = $('v36-k'); if (k) k.innerHTML = `<div class="v21-msg warn">No se pudo dibujar: ${esc(e.message)}</div>`; } } });
-  window.__mdzV36 = { place, tray, pasos, compute, S, reset };   // para pruebas
+  window.__mdzV36 = { place, tray, pasos, compute, S, reset, LIMA, nearAnt };   // para pruebas
 })();
 
 } catch (e) { console.error("[HUNTER] falló el bloque hunter-v36-js", e); }
@@ -15288,3 +15295,246 @@ ${anex}
 })();
 
 } catch (e) { console.error("[HUNTER] falló el bloque hunter-v40-js", e); }
+/* ===== hunter-v45-js ===== */
+try {
+/* =====================================================================
+   HUNTER CORE v45 · Excel Ejecutivo (Tabla de disponibilidad)
+   Hoja "Mapa de calor": mapa de calor SUGERIDO para el mes en curso (ej. DICIEMBRE 2026)
+   combinando los casos propios (Excel STATUS DE RECUPERO) y la base nacional PNP (si la cuenta la puede leer),
+   con cobertura de antenas y acción sugerida por distrito.
+   ===================================================================== */
+(function () {
+  const MESL = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SETIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const DAY = 864e5;
+
+  async function pnpRows() {
+    const X = window.__mdzRecExtra || {};
+    let d = X.pnpData ? X.pnpData() : null;
+    if (d && d.length) return d;
+    if (!X.pnpLoad) return null;
+    try { await Promise.race([Promise.resolve(X.pnpLoad(false)), wait(20000)]); } catch (e) {}
+    for (let i = 0; i < 40 && !(d = X.pnpData ? X.pnpData() : null); i++) await wait(250);
+    return d && d.length ? d : null;
+  }
+
+  // ---------- cálculo ----------
+  function compute(rows, pnp) {
+    const V = window.__mdzV36; if (!V || !V.place || !V.LIMA) return null;
+    const dated = rows.filter(r => r.date instanceof Date && !isNaN(r.date));
+    if (!dated.length) return null;
+    const last = dated.reduce((m, r) => r.date > m ? r.date : m, new Date(0));
+    const M = last.getMonth(), Y = last.getFullYear(), tStart = new Date(Y, M, 1);
+    const end = new Date(last.getFullYear(), last.getMonth(), last.getDate(), 23, 59, 59);
+    const d90 = new Date(end - 90 * DAY), d365 = new Date(end - 365 * DAY);
+    // estacionalidad: mismo mes de años anteriores vs promedio mensual (24 meses previos)
+    const mc = [];
+    for (let i = 24; i >= 1; i--) { const a = new Date(Y, M - i, 1), b = new Date(Y, M - i + 1, 1); mc.push({ m: a.getMonth(), n: dated.filter(r => r.date >= a && r.date < b).length }); }
+    const withData = mc.filter(x => x.n > 0), avg = withData.length ? withData.reduce((s, x) => s + x.n, 0) / withData.length : 0;
+    const same = withData.filter(x => x.m === M);
+    const seas = avg > 0 && same.length && withData.length >= 10 ? Math.max(.8, Math.min(1.3, same.reduce((s, x) => s + x.n, 0) / same.length / avg)) : 1;
+    const Z = {}, prov = {};
+    const z = k => Z[k] || (Z[k] = { k, c: V.LIMA[k], own12: 0, own3: 0, mes: 0, open: 0, pnp: 0 });
+    dated.forEach(r => {
+      const p = V.place(r.lrob || r.zone); if (!p) return;
+      if (!p.lima) { if (r.date >= d365) prov[p.k] = (prov[p.k] || 0) + 1; return; }
+      if (!p.c) return;
+      const o = z(p.k);
+      if (r.date >= d365 && r.date <= end) o.own12++;
+      if (r.date >= d90 && r.date <= end) o.own3++;
+      if (r.date >= tStart && r.date <= end) o.mes++;
+      if (!r.recovered && r.date >= d365) o.open++;
+    });
+    let pnpInfo = null;
+    if (pnp && pnp.length) {
+      const pl = pnp.reduce((m, p) => p.d && p.d > m ? p.d : m, new Date(0)), p84 = new Date(pl - 84 * DAY);
+      let n = 0;
+      pnp.forEach(p => { if (!p.d || p.d < p84) return; const q = V.place(p.dz); if (!q || !q.lima || !q.c) return; z(q.k).pnp++; n++; });
+      pnpInfo = { n, hasta: pl, desde: p84 };
+    }
+    const wOwn = pnpInfo && pnpInfo.n ? .6 : 1, wPnp = 1 - wOwn;
+    const L = Object.values(Z).map(o => { o.exp = (0.6 * o.own3 / 3 + 0.4 * o.own12 / 12) * seas; o.pnpMes = o.pnp / 12 * 4.345; return o; }).filter(o => o.exp > 0 || o.pnp > 0);
+    const mxE = Math.max(1e-9, ...L.map(o => o.exp)), mxP = Math.max(1e-9, ...L.map(o => o.pnpMes));
+    const A = (window.__mdzRecAPI && window.__mdzRecAPI.ants ? window.__mdzRecAPI.ants() : []) || [];
+    L.forEach(o => {
+      o.risk = Math.round(100 * (wOwn * o.exp / mxE + wPnp * o.pnpMes / mxP));
+      const na = A.length ? V.nearAnt(o.c, A) : null;
+      o.ant = na ? String(na.a[0]) : ''; o.km = na ? na.d : null;
+      o.cov = o.km == null ? 'Sin datos' : o.km <= 2.5 ? 'Cubierta' : o.km <= 5 ? 'Borde' : o.km <= 10 ? 'Débil' : 'Sin cobertura';
+      o.lvl = o.risk >= 60 ? 'ALTO' : o.risk >= 30 ? 'MEDIO' : 'BAJO';
+      const an = o.ant.replace(/^LIMA-|^P-/, '');
+      o.act = o.lvl === 'ALTO'
+        ? (o.cov === 'Cubierta' ? `Patrullaje y monitoreo reforzado; verificar potencia de ${an}` : o.cov === 'Borde' ? `Repotenciar ${an} hacia ${o.k}` : o.cov === 'Sin datos' ? 'Ubicar antenas (sin inventario)' : `Antena de apoyo o nueva antena en ${o.k}`)
+        : o.lvl === 'MEDIO' ? (o.cov === 'Débil' || o.cov === 'Sin cobertura' ? `Evaluar cobertura: ${an} a ${o.km.toFixed(1)} km` : 'Monitoreo reforzado en horario crítico') : 'Vigilancia normal';
+    });
+    L.sort((a, b) => b.risk - a.risk || b.exp - a.exp);
+    return { L, M, Y, last, seas, pnpInfo, wOwn, prov: Object.entries(prov).sort((a, b) => b[1] - a[1]), ants: A.filter(a => a[1] != null && a[2] != null) };
+  }
+
+  // ---------- dibujo ----------
+  const ZM = 12, TS = 256, W = { n: -11.72, s: -12.34, w: -77.22, e: -76.68 };
+  const px = lon => (lon + 180) / 360 * (1 << ZM) * TS;
+  const py = lat => { const r = lat * Math.PI / 180; return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * (1 << ZM) * TS; };
+  const X0 = px(W.w), X1 = px(W.e), Y0 = py(W.n), Y1 = py(W.s), CW = Math.round(X1 - X0), CH = Math.round(Y1 - Y0);
+  const P = (lat, lon) => [px(lon) - X0, py(lat) - Y0];
+  const KM = 1000 / (40075016.7 * Math.cos(12.05 * Math.PI / 180) / ((1 << ZM) * TS));   // px por km
+  const COAST = [[-11.70, -77.20], [-11.77, -77.185], [-11.82, -77.16], [-11.87, -77.15], [-11.93, -77.145], [-11.98, -77.14], [-12.03, -77.14], [-12.05, -77.15], [-12.07, -77.17], [-12.075, -77.14], [-12.085, -77.10], [-12.10, -77.06], [-12.12, -77.045], [-12.14, -77.03], [-12.16, -77.025], [-12.18, -77.035], [-12.20, -77.02], [-12.22, -76.99], [-12.25, -76.95], [-12.27, -76.91], [-12.29, -76.88], [-12.33, -76.83], [-12.36, -76.79]];
+
+  function loadTile(x, y) {
+    return new Promise(res => {
+      const im = new Image(); let done = false; const fin = v => { if (!done) { done = true; res(v); } };
+      im.crossOrigin = 'anonymous'; im.onload = () => fin(im.naturalWidth >= 256 ? im : null); im.onerror = () => fin(null); setTimeout(() => fin(null), 7000);
+      im.src = `https://tile.openstreetmap.org/${ZM}/${x}/${y}.png`;
+    });
+  }
+  async function baseMap(ctx, useTiles, skip) {
+    if (useTiles) {
+      const tx0 = Math.floor(X0 / TS), tx1 = Math.floor(X1 / TS), ty0 = Math.floor(Y0 / TS), ty1 = Math.floor(Y1 / TS), jobs = [];
+      for (let x = tx0; x <= tx1; x++) for (let y = ty0; y <= ty1; y++) jobs.push(loadTile(x, y).then(im => [x, y, im]));
+      const got = await Promise.all(jobs);
+      if (got.filter(g => g[2]).length < got.length * .8) return false;
+      ctx.fillStyle = '#f1f5f9'; ctx.fillRect(0, 0, CW, CH);
+      got.forEach(([x, y, im]) => { if (im) ctx.drawImage(im, x * TS - X0, y * TS - Y0); });
+      ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.fillRect(0, 0, CW, CH);
+      ctx.getImageData(0, 0, 1, 1);   // lanza error si el mapa quedó "contaminado" (sin permiso CORS)
+      return true;
+    }
+    ctx.fillStyle = '#eef2f6'; ctx.fillRect(0, 0, CW, CH);
+    ctx.fillStyle = '#cfe3f3'; ctx.beginPath(); ctx.moveTo(0, 0);
+    COAST.forEach(([la, lo]) => { const [x, y] = P(la, lo); ctx.lineTo(x, y); }); ctx.lineTo(0, CH); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#8fb3d1'; ctx.lineWidth = 2; ctx.beginPath(); COAST.forEach(([la, lo], i) => { const [x, y] = P(la, lo); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.stroke();
+    ctx.strokeStyle = 'rgba(100,116,139,.12)'; ctx.lineWidth = 1;
+    for (let x = 0; x < CW; x += 5 * KM) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, CH); ctx.stroke(); }
+    for (let y = 0; y < CH; y += 5 * KM) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(CW, y); ctx.stroke(); }
+    const V = window.__mdzV36; ctx.font = '600 17px Arial'; ctx.fillStyle = '#94a3b8'; ctx.textAlign = 'center';
+    Object.entries(V.LIMA).forEach(([k, c]) => { if (!c || (skip && skip.has(k))) return; const [x, y] = P(c[0], c[1]); if (x < 0 || y < 0 || x > CW || y > CH) return; ctx.fillText(k.length > 18 ? k.replace('SAN JUAN DE ', 'SJ ').replace('VILLA MARIA DEL TRIUNFO', 'V.M. TRIUNFO').replace('SAN MARTIN DE PORRES', 'S.M. PORRES') : k, x, y + 26); ctx.beginPath(); ctx.arc(x, y, 3, 0, 7); ctx.fill(); });
+    return true;
+  }
+  function palette() {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 1; const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 256, 0);
+    [[0, '#16a34a'], [.35, '#facc15'], [.65, '#f97316'], [1, '#dc2626']].forEach(([o, col]) => gr.addColorStop(o, col));
+    g.fillStyle = gr; g.fillRect(0, 0, 256, 1); return g.getImageData(0, 0, 256, 1).data;
+  }
+  async function draw(H, useTiles) {
+    const cv = document.createElement('canvas'); cv.width = CW; cv.height = CH; const ctx = cv.getContext('2d');
+    let tiles = false;
+    if (useTiles) { try { tiles = await baseMap(ctx, true); } catch (e) { tiles = false; } }
+    if (!tiles) { ctx.clearRect(0, 0, CW, CH); await baseMap(ctx, false, new Set(H.L.slice(0, 10).map(o => o.k))); }
+    // capa de calor
+    const hc = document.createElement('canvas'); hc.width = CW; hc.height = CH; const h = hc.getContext('2d');
+    H.L.forEach(o => {
+      if (!o.risk) return; const [x, y] = P(o.c[0], o.c[1]), r = (2.4 + 3.2 * o.risk / 100) * KM, a = .25 + .75 * o.risk / 100;
+      const g = h.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(1, 'rgba(0,0,0,0)');
+      h.fillStyle = g; h.beginPath(); h.arc(x, y, r, 0, 7); h.fill();
+    });
+    const id = h.getImageData(0, 0, CW, CH), d = id.data, pal = palette();
+    for (let i = 0; i < d.length; i += 4) { const a = d[i + 3]; if (!a) continue; const j = Math.min(255, a) * 4; d[i] = pal[j]; d[i + 1] = pal[j + 1]; d[i + 2] = pal[j + 2]; d[i + 3] = Math.min(205, a * 1.15); }
+    h.putImageData(id, 0, 0); ctx.drawImage(hc, 0, 0);
+    // antenas
+    H.ants.forEach(a => { const [x, y] = P(a[1], a[2]); if (x < 0 || y < 0 || x > CW || y > CH) return; ctx.fillStyle = '#1d4ed8'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y - 9); ctx.lineTo(x + 8, y + 6); ctx.lineTo(x - 8, y + 6); ctx.closePath(); ctx.fill(); ctx.stroke(); });
+    // top 10 numerados
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    H.L.slice(0, 10).forEach((o, i) => {
+      const [x, y] = P(o.c[0], o.c[1]); const col = o.lvl === 'ALTO' ? '#b91c1c' : o.lvl === 'MEDIO' ? '#c2410c' : '#15803d';
+      ctx.fillStyle = col; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 17, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 18px Arial'; ctx.fillText(String(i + 1), x, y + 1);
+      ctx.font = 'bold 19px Arial'; const t = o.k, w = ctx.measureText(t).width;
+      ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fillRect(x + 22, y - 13, w + 12, 26); ctx.fillStyle = '#0f172a'; ctx.textAlign = 'left'; ctx.fillText(t, x + 28, y + 1); ctx.textAlign = 'center';
+    });
+    // título + leyenda
+    ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(15,23,42,.92)'; ctx.fillRect(0, 0, CW, 92);
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 34px Arial'; ctx.fillText(`MAPA DE CALOR SUGERIDO — ${MESL[H.M]} ${H.Y}`, 24, 46);
+    ctx.fillStyle = '#cbd5e1'; ctx.font = '19px Arial'; ctx.fillText(`Casos propios (Excel de consola)${H.pnpInfo && H.pnpInfo.n ? ' + base nacional PNP' : ''} · antenas de la red · Lima Metropolitana y Callao`, 24, 78);
+    const lx = CW - 330, ly = CH - 200; ctx.fillStyle = 'rgba(255,255,255,.94)'; ctx.fillRect(lx, ly, 310, 180); ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1; ctx.strokeRect(lx, ly, 310, 180);
+    ctx.fillStyle = '#0f172a'; ctx.font = 'bold 19px Arial'; ctx.fillText('Riesgo esperado del mes', lx + 16, ly + 32);
+    const gr = ctx.createLinearGradient(lx + 16, 0, lx + 294, 0); [[0, '#16a34a'], [.35, '#facc15'], [.65, '#f97316'], [1, '#dc2626']].forEach(([o, c]) => gr.addColorStop(o, c));
+    ctx.fillStyle = gr; ctx.fillRect(lx + 16, ly + 46, 278, 18); ctx.fillStyle = '#334155'; ctx.font = '16px Arial'; ctx.fillText('Bajo', lx + 16, ly + 84); ctx.textAlign = 'right'; ctx.fillText('Alto', lx + 294, ly + 84); ctx.textAlign = 'left';
+    ctx.fillStyle = '#1d4ed8'; ctx.beginPath(); ctx.moveTo(lx + 26, ly + 104); ctx.lineTo(lx + 34, ly + 119); ctx.lineTo(lx + 18, ly + 119); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#334155'; ctx.fillText('Antena de la red', lx + 44, ly + 118);
+    ctx.fillStyle = '#b91c1c'; ctx.beginPath(); ctx.arc(lx + 26, ly + 146, 11, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = 'bold 13px Arial'; ctx.textAlign = 'center'; ctx.fillText('1', lx + 26, ly + 151); ctx.textAlign = 'left';
+    ctx.fillStyle = '#334155'; ctx.font = '16px Arial'; ctx.fillText('Prioridad (ver tabla)', lx + 44, ly + 152);
+    ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fillRect(0, CH - 26, CW, 26); ctx.fillStyle = '#475569'; ctx.font = '14px Arial';
+    ctx.fillText(`${tiles ? 'Mapa base © OpenStreetMap contributors · ' : 'Mapa esquemático (sin mapa base) · '}Generado por HUNTER CORE el ${new Date().toLocaleDateString('es-PE')}`, 12, CH - 8);
+    return { url: cv.toDataURL('image/jpeg', .86), w: CW, h: CH, tiles };
+  }
+
+  // ---------- hoja de Excel ----------
+  async function sheet(wb, recData, k) {
+    const { C, fill, font, boxBorder, center, left } = k;
+    const rows = (recData && recData.data) || [];
+    const ws = wb.addWorksheet('Mapa de calor', {
+      views: [{ showGridLines: false, zoomScale: 90 }], properties: { tabColor: { argb: 'FFDC2626' } },
+      pageSetup: { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true, margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 } }
+    });
+    [3, 5, 24, 11, 11, 11, 12, 13, 10, 10, 22, 9, 13, 42].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+    const merge = (rg, v, s) => { ws.mergeCells(rg); const c = ws.getCell(rg.split(':')[0]); c.value = v; Object.assign(c, s); };
+    const cell = (a, v, s) => { const c = ws.getCell(a); c.value = v; Object.assign(c, s); };
+    ws.getRow(1).height = 8; ws.getRow(2).height = 34; ws.getRow(3).height = 34;
+    let pnp = null; try { pnp = await pnpRows(); } catch (e) {}
+    const H = rows.length ? compute(rows, pnp) : null;
+    if (!H || !H.L.length) {
+      merge('B2:N2', 'MAPA DE CALOR SUGERIDO', { font: font(C.white, 16, true), fill: fill(C.navy), alignment: left });
+      ws.getRow(5).height = 40;
+      merge('B5:N5', (recData && recData.err) || 'Aún no hay casos con lugar de robo reconocido. Sube el Excel STATUS DE RECUPERO en Recuperos y vuelve a exportar.', { font: font(C.y, 11, true), fill: fill(C.yBg), alignment: center, border: boxBorder(C.slate3) });
+      return;
+    }
+    const mes = `${MESL[H.M]} ${H.Y}`;
+    merge('B2:N2', `MAPA DE CALOR SUGERIDO PARA ${mes} — DÓNDE REFORZAR LA VIGILANCIA Y LA RED`, { font: font(C.white, 16, true), fill: fill(C.navy), alignment: left });
+    const src = `Fuentes: Excel STATUS DE RECUPERO (${rows.length.toLocaleString('es-PE')} casos, último ${H.last.toLocaleDateString('es-PE')})` +
+      (H.pnpInfo && H.pnpInfo.n ? ` + base nacional PNP (${H.pnpInfo.n.toLocaleString('es-PE')} robos en Lima, 12 semanas al ${H.pnpInfo.hasta.toLocaleDateString('es-PE', { timeZone: 'UTC' })})` : ' · base nacional PNP no disponible en esta cuenta o sin cargar: solo casos propios') +
+      ` · ${H.ants.length} antenas fijas`;
+    merge('B3:N3', src, { font: font(C.slate3, 9), fill: fill(C.slate8), alignment: { horizontal: 'left', vertical: 'middle', wrapText: true } });
+    let img = null; try { img = await draw(H, true); } catch (e) { console.warn('[v45] mapa', e); try { img = await draw(H, false); } catch (e2) {} }
+    let r0 = 5;
+    if (img) {
+      const wpx = 1150, hpx = Math.round(wpx * img.h / img.w);
+      const id = wb.addImage({ base64: img.url, extension: 'jpeg' });
+      ws.addImage(id, { tl: { col: 1.3, row: 4.2 }, ext: { width: wpx, height: hpx } });
+      const nrows = Math.ceil(hpx / 20) + 1; for (let i = 0; i < nrows; i++) ws.getRow(5 + i).height = 15;
+      r0 = 5 + Math.ceil(hpx / 20) + 2;
+      ws.getRow(r0 - 1).addPageBreak();
+    }
+    const sec = (r, t) => { ws.getRow(r).height = 24; merge(`B${r}:N${r}`, t, { font: font(C.navy, 12, true), fill: fill(C.slate0), alignment: left, border: { left: { style: 'thick', color: { argb: C.blue } }, bottom: { style: 'thin', color: { argb: C.slate3 } } } }); };
+    sec(r0, `PRIORIDADES POR DISTRITO — ${mes} (índice 0–100: ${H.pnpInfo && H.pnpInfo.n ? '60% casos propios esperados + 40% robos PNP' : '100% casos propios esperados'})`);
+    const hd = ['#', 'Distrito', 'Casos propios 12 meses', 'Casos últimos 90 días', `Casos en ${MESL[H.M].slice(0, 3)} (a la fecha)`, `Esperados en ${MESL[H.M].slice(0, 3)} (propios)`, 'Robos PNP esperados/mes', 'Índice de riesgo', 'Nivel', 'Antena más cercana', 'Distancia (km)', 'Cobertura', 'Acción sugerida'];
+    const hr = r0 + 1; ws.getRow(hr).height = 40;
+    hd.forEach((t, i) => cell(`${String.fromCharCode(66 + i)}${hr}`, t, { font: font(C.white, 9, true), fill: fill(C.slate8), alignment: { horizontal: 'center', vertical: 'middle', wrapText: true }, border: boxBorder(C.slate7) }));
+    const top = H.L.slice(0, 25);
+    top.forEach((o, i) => {
+      const r = hr + 1 + i, bg = i % 2 ? C.slate0 : C.white; ws.getRow(r).height = 20;
+      const s = (extra = {}) => ({ font: font(C.navy, 10), fill: fill(bg), alignment: center, border: boxBorder(C.slate2), ...extra });
+      const lc = o.lvl === 'ALTO' ? [C.r, C.rBg] : o.lvl === 'MEDIO' ? [C.y, C.yBg] : [C.g, C.gBg];
+      const cc = o.cov === 'Sin cobertura' || o.cov === 'Débil' ? [C.r, C.rBg] : o.cov === 'Borde' ? [C.y, C.yBg] : [C.g, C.gBg];
+      const v = [i + 1, o.k, o.own12, o.own3, o.mes, +o.exp.toFixed(1), H.pnpInfo && H.pnpInfo.n ? +o.pnpMes.toFixed(1) : '-', o.risk, o.lvl, o.ant ? o.ant.replace(/^LIMA-|^P-/, '') : '-', o.km == null ? '-' : +o.km.toFixed(1), o.cov, o.act];
+      v.forEach((x, j) => {
+        const a = `${String.fromCharCode(66 + j)}${r}`;
+        if (j === 8) return cell(a, x, s({ font: font(lc[0], 9, true), fill: fill(lc[1]) }));
+        if (j === 11) return cell(a, x, s({ font: font(cc[0], 9, true), fill: fill(cc[1]) }));
+        cell(a, x, s({ font: font(C.navy, j === 1 || j === 7 ? 10 : 9.5, j === 1 || j === 7), alignment: j === 1 || j === 9 || j === 12 ? { horizontal: 'left', vertical: 'middle', indent: 1, wrapText: j === 12 } : center, numFmt: j === 5 || j === 6 || j === 10 ? '0.0' : 'General' }));
+      });
+    });
+    const last = hr + top.length;
+    ws.addConditionalFormatting({ ref: `I${hr + 1}:I${last}`, rules: [{ type: 'dataBar', priority: 1, minLength: 0, maxLength: 100, gradient: true, cfvo: [{ type: 'num', value: 0 }, { type: 'num', value: 100 }], color: { argb: 'FFF87171' } }] });
+    let r = last + 2;
+    if (H.prov.length) {
+      ws.getRow(r).height = 30;
+      merge(`B${r}:N${r}`, `Casos propios en provincia (últimos 12 meses, fuera del mapa): ${H.prov.slice(0, 12).map(([k, n]) => `${k} ${n}`).join(' · ')}`, { font: font(C.navy, 10, true), fill: fill(C.yBg), alignment: { horizontal: 'left', vertical: 'middle', wrapText: true, indent: 1 }, border: boxBorder(C.slate3) });
+      r += 2;
+    }
+    sec(r, 'CÓMO SE CALCULA'); r++;
+    [
+      `Casos propios esperados en ${mes} = (60% del promedio mensual de los últimos 90 días + 40% del promedio mensual de los últimos 12 meses) × factor estacional ${H.seas.toFixed(2)} (cuánto pesa ${MESL[H.M].toLowerCase()} frente a un mes promedio en los 24 meses previos; limitado entre 0,80 y 1,30).`,
+      H.pnpInfo && H.pnpInfo.n ? 'Robos PNP esperados/mes = robos de la base nacional en el distrito durante las últimas 12 semanas, llevados a un mes. Mide el riesgo de la zona aunque todavía no tengamos casos propios ahí.' : 'La base nacional PNP no se incluyó (no está cargada o tu cuenta no tiene acceso). Con ella el mapa también marca zonas de riesgo sin casos propios.',
+      'Índice de riesgo 0–100 relativo al distrito más alto del mes. Nivel: ALTO ≥ 60, MEDIO 30–59, BAJO < 30.',
+      'Cobertura según la antena fija más cercana al centro del distrito: Cubierta ≤ 2,5 km · Borde ≤ 5 km · Débil ≤ 10 km · Sin cobertura > 10 km. La acción sugerida cruza el nivel de riesgo con la cobertura.',
+      'Es una estimación para planificar patrullaje, monitoreo de consola y repotenciación; se recalcula cada vez que se exporta el Excel con los datos más recientes.'
+    ].forEach((t, i) => { ws.getRow(r).height = 30; merge(`B${r}:N${r}`, `${i + 1}.  ${t}`, { font: font(C.navy, 9.5), fill: fill(i % 2 ? C.slate0 : C.white), alignment: { horizontal: 'left', vertical: 'middle', wrapText: true, indent: 1 }, border: { left: { style: 'medium', color: { argb: C.blue } }, bottom: { style: 'thin', color: { argb: C.slate2 } } } }); r++; });
+    ws.pageSetup.printArea = `A1:O${r}`;
+  }
+
+  window.__mdzV45Heat = (wb, recData, k) => sheet(wb, recData, k);
+  window.__mdzV45 = { compute, draw, pnpRows };
+})();
+
+} catch (e) { console.error("[HUNTER] falló el bloque hunter-v45-js", e); }
