@@ -1,5 +1,5 @@
-/* HUNTER CORE v41 · código de la app (antes estaba dentro de index.html). No editar a mano: se genera con build38.py */
-window.__mdzBuild = "v41";
+/* HUNTER CORE v42 · código de la app (antes estaba dentro de index.html). No editar a mano: se genera con build38.py */
+window.__mdzBuild = "v42";
 /* ===== núcleo ===== */
 
     const HUNTER_SUPABASE_URL = "https://uswtlvzyrujjjmbsbnmj.supabase.co";
@@ -12240,6 +12240,19 @@ try {
 /* ===== hunter-v35sim-js ===== */
 try {
 
+/* =====================================================================
+   HUNTER CORE v42 · EVALUACIÓN DE INCREMENTOS (reemplaza el simulador v35/v36)
+   Pedido de Andrea (18/12/2026): sin IPC, sin puntajes ni cuadrantes.
+   Solo tres criterios:
+     1) INCREMENTOS QUE YA TUVO: cuánto subió en total desde que empezó, en cuántos aumentos
+        y de cuánto fue cada uno. El siguiente aumento se estima con SU promedio por aumento
+        y nunca pasa del mayor aumento que ya aceptó.
+     2) TIEMPO: cada cuánto suele subir (lo más frecuente entre sus aumentos) → si ya le toca
+        o desde qué fecha le tocaría.
+     3) TECNOLOGÍAS: 1 tecnología = mitad entre su menor aumento y su promedio;
+        2 = su promedio; 3 o 4 = mitad entre su promedio y su mayor aumento.
+   Se guarda en mdz_directorio_simulacion (decision, monto_final, comentario, aprobacion).
+   ===================================================================== */
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
@@ -12250,90 +12263,121 @@ try {
   const n2 = v => Math.round((Number(v) || 0) * 100) / 100;
   const s0 = v => (Number(v) || 0).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const soles = v => 'S/ ' + s0(v);
-  const pct = v => v == null || !isFinite(v) ? '—' : (v >= 0 ? '+' : '') + (Math.round(v * 10) / 10).toLocaleString('es-PE') + '%';
+  const mas = v => (v >= 0 ? '+' : '−') + ' S/ ' + s0(Math.abs(v));
   const hoy = () => new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10);
   const fdate = d => d ? String(d).slice(0, 10).split('-').reverse().join('/') : '';
+  const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'set', 'oct', 'nov', 'dic'];
+  const fmes = d => { if (!d) return ''; const [y, m] = String(d).slice(0, 7).split('-'); return MES[Number(m) - 1] + ' ' + y; };
   const yrs = (a, b) => Math.max(0, (new Date(b) - new Date(a)) / (365.25 * 864e5));
+  const addMonths = (d, m) => { const x = new Date(String(d).slice(0, 10) + 'T12:00:00Z'); x.setUTCMonth(x.getUTCMonth() + Math.round(m)); return x.toISOString().slice(0, 10); };
+  const anios = v => { const m = Math.round(v * 12); if (m < 12) return m + (m === 1 ? ' mes' : ' meses'); const a = Math.floor(m / 12), r = m % 12; return a + (a === 1 ? ' año' : ' años') + (r ? ' y ' + r + (r === 1 ? ' mes' : ' meses') : ''); };
   const num = v => { const n = parseFloat(String(v == null ? '' : v).replace(/[^\d.,-]/g, '').replace(',', '.')); return isFinite(n) ? n : null; };
-  const norm = v => String(v == null ? '' : v).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\([^)]*\)/g, ' ').toUpperCase().replace(/[^A-Z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
-  const baseN = v => { const raw = String(v || ''); return norm(raw.includes('-') ? raw.slice(raw.indexOf('-') + 1) : raw); };
-  const TBL = 'mdz_directorio_simulacion', SQLF = 'supabase_v35_directorio_historial.sql', LSK = 'mdz_v35_sim_local', CFK = 'mdz_v35_sim_cfg';
+  const median = a => { const s = a.slice().sort((x, y) => x - y), k = s.length; return !k ? null : k % 2 ? s[(k - 1) / 2] : (s[k / 2 - 1] + s[k / 2]) / 2; };
+  const TBL = 'mdz_directorio_simulacion', SQLF = 'supabase_v35_directorio_historial.sql', LSK = 'mdz_v35_sim_local', CFK = 'mdz_v42_eval_cfg';
   const missing = e => e && (/does not exist|schema cache|PGRST205|42P01/i.test(e.message || '') || e.code === '42P01' || e.code === 'PGRST205');
 
+  /* decisiones de la evaluación v42 (las del simulador anterior se ignoran y vuelve a la sugerencia) */
   const DEC = {
-    ACEPTAR_ESTRATEGICO: 'Aceptar hasta el techo estratégico (+ contrato)', ACEPTAR_TECHO: 'Aceptar hasta el techo IPC', AUMENTO_MINIMO: 'Aumento mínimo + contrato largo', CONGELAR: 'Congelar a cambio de contrato largo',
-    SOLO_IPC: 'Solo IPC', NO_AUMENTAR: 'No aumentar · renegociar', REUBICAR: 'Evaluar reubicar', CONSUMO_LUZ: 'Luz: ajuste por tecnologías o medidor',
-    PAGO_UNICO: 'Techar: pago único', OTRO: 'Otro (ver comentario)'
+    SUGERIDO: 'Aceptar el aumento sugerido', MENOR: 'Ofrecer su menor aumento', ESPERAR: 'Esperar a la fecha que le toca',
+    NO_AUMENTAR: 'No aumentar por ahora', REUNION: 'Llevar a la reunión (tema estratégico)', OTRO: 'Otro monto (ver comentario)'
   };
   const APR = ['PENDIENTE', 'APROBADO', 'OBSERVADO', 'RECHAZADO'];
-  const Q = {
-    A: { c: '#22c55e', t: 'Alto valor · debajo del estándar', d: 'Aceptar hasta el techo IPC.' },
-    B: { c: '#f59e0b', t: 'Alto valor · encima del estándar', d: 'Aumento mínimo o congelar, a cambio de un contrato largo. ★ Si no tiene respaldo o es estratégico: hasta el techo estratégico.' },
-    C: { c: '#38bdf8', t: 'Bajo valor · debajo del estándar', d: 'Solo IPC.' },
-    D: { c: '#f43f5e', t: 'Bajo valor · encima del estándar', d: 'No aumentar: renegociar o evaluar reubicar.' }
-  };
-  const SIM = { rows: [], saved: new Map(), local: false, filtro: 'sol', busy: false, estr: {} };
-  const ESK = 'mdz_v36_sim_estr';
-  try { SIM.estr = JSON.parse(localStorage.getItem(ESK) || '{}'); } catch (e) { SIM.estr = {}; }
-  const cfg = () => {
-    let c = {}; try { c = JSON.parse(localStorage.getItem(CFK) || '{}'); } catch (e) {}
-    let t = 331.45; try { t = Number(JSON.parse(localStorage.getItem('mdz_v35_dir_cfg') || '{}').tarifa) || 331.45; } catch (e) {}
-    return Object.assign({ ipc: 2, tarifa: t, umbral: 55, radio: 1.5, parcial: 3, pSin: 10, pPar: 5, luzTec: 15, pEst: 5 }, c);
-  };
-  const setCfg = c => { try { localStorage.setItem(CFK, JSON.stringify(c)); const d = JSON.parse(localStorage.getItem('mdz_v35_dir_cfg') || '{}'); d.tarifa = c.tarifa; localStorage.setItem('mdz_v35_dir_cfg', JSON.stringify(d)); } catch (e) {} };
+  const TOCA = { YA: { t: 'Ya le toca', c: '#22c55e' }, PRONTO: { t: 'Está por tocarle', c: '#f59e0b' }, NO: { t: 'Aún no le toca', c: '#38bdf8' }, SIN: { t: 'Sin historial suficiente', c: '#94a3b8' } };
+  const SIM = { rows: [], saved: new Map(), local: false, filtro: 'sol', open: new Set() };
+  const cfg = () => { let c = {}; try { c = JSON.parse(localStorage.getItem(CFK) || '{}'); } catch (e) {} return Object.assign({ redondeo: 1 }, c); };
 
-  /* antenas fijas del inventario para ver si otra antena cercana reemplaza al punto */
-  function fijos() {
-    const out = [];
-    (typeof excelData !== 'undefined' ? excelData : []).forEach(r => { let i; try { i = info(r); } catch (e) { return; } if (!i.punto || i.movil || !i.ok) return; out.push({ b: baseN(i.punto), n: String(i.punto), lat: i.lat, lon: i.lon }); });
-    return out;
+  /* ---------- 1) leer la línea de incrementos del propietario ---------- */
+  function linea(r) {
+    const H = (r._hist || []).filter(h => h && h.desde && Number(h.monto) > 0).slice().sort((a, b) => String(a.desde).localeCompare(String(b.desde)));
+    const steps = []; // cada cambio de monto
+    for (let i = 1; i < H.length; i++) { const d = n2(H[i].monto - H[i - 1].monto); if (Math.abs(d) >= 0.01) steps.push({ desde: H[i].desde, de: H[i - 1].monto, a: H[i].monto, d, p: H[i - 1].monto ? d / H[i - 1].monto * 100 : null }); }
+    const inc = steps.filter(s => s.d > 0);
+    const first = H[0] || null, last = H[H.length - 1] || null;
+    const gaps = []; let prev = first ? first.desde : null;
+    inc.forEach(s => { gaps.push(yrs(prev, s.desde)); prev = s.desde; });
+    return { H, steps, inc, first, last, gaps, lastInc: inc.length ? inc[inc.length - 1] : null };
   }
-  function cercana(F, r) {
-    const inv = r._inv; if (!inv || inv.lat == null) return null;
-    const b = baseN(inv.name); let best = null;
-    F.forEach(x => { if (x.b === b) return; const d = haversineKm(inv.lat, inv.lon, x.lat, x.lon); if (d > 0.06 && (!best || d < best.d)) best = { d, n: x.n }; });
-    return best;
+  /* referencia general (para puntos sin aumentos): mediana de % por aumento y del intervalo entre aumentos */
+  function referencia(L) {
+    const P = [], G = [];
+    L.forEach(l => { l.inc.forEach(s => { if (s.p != null) P.push(s.p); }); l.gaps.forEach(g => { if (g > 0.2) G.push(g); }); });
+    return { p: median(P) ?? 7.5, g: median(G) ?? 2, n: P.length };
   }
 
-  function calc(r, c, F) {
-    const H = r._hist || [], last = H.length ? H[H.length - 1] : null;
-    let lastChange = last; for (let i = H.length - 1; i > 0; i--) { if (Math.abs(H[i].monto - H[i - 1].monto) > .005) { lastChange = H[i]; break; } if (i === 1) lastChange = H[0]; }
-    const L = last ? last.monto : (r._mens || 0), desde = lastChange ? lastChange.desde : null;
-    const t = desde ? yrs(desde, hoy()) : 1;
-    const techo = n2(L * Math.pow(1 + c.ipc / 100, t));
-    const first = H[0], span = first && last ? yrs(first.desde, last.desde) : 0;
-    const cagr = first && last && first.monto > 0 && span >= .5 ? (Math.pow(last.monto / first.monto, 1 / span) - 1) * 100 : null;
-    const sv = SIM.saved.get(String(r.id)) || {};
-    const cer = cercana(F, r), niv = r._niv || 1, robos = sv.robos || 'MEDIA';
-    // v36.1 · respaldo = qué tan cerca hay otra antena que cubra mientras se consigue un reemplazo
-    const resp = !r._inv ? 'DESC' : !cer || cer.d > c.parcial ? 'SIN' : cer.d > c.radio ? 'PARCIAL' : 'FUERTE';
-    const estr = sv.estrategico === true || SIM.estr[String(r.id)] === true;
-    const vNiv = niv * 15, vRep = resp === 'SIN' ? 25 : resp === 'PARCIAL' ? 12 : resp === 'DESC' ? 12 : 0, vRob = robos === 'ALTA' ? 15 : robos === 'MEDIA' ? 8 : 0, vEst = estr ? 15 : 0;
-    const valor = Math.min(100, vNiv + vRep + vRob + vEst), alto = valor >= c.umbral, encima = L > c.tarifa;
-    const q = alto ? (encima ? 'B' : 'A') : (encima ? 'D' : 'C');
-    const premio = (resp === 'SIN' ? c.pSin : resp === 'PARCIAL' ? c.pPar : 0) + (estr ? c.pEst : 0), luzAdj = n2(Math.max(0, niv - 1) * c.luzTec);
-    const techoE = n2(techo * (1 + premio / 100) + luzAdj);
-    const critico = alto && (resp === 'SIN' || estr);
-    const motivo = /luz/i.test(r.solicitud || '') ? 'luz' : /tech/i.test(r.solicitud || '') ? 'techo' : r.solicitud ? 'inc' : '';
-    const porQue = `IPC${premio ? ` + ${premio}% (${[resp === 'SIN' ? 'sin respaldo' : resp === 'PARCIAL' ? 'respaldo parcial' : '', estr ? 'estratégico' : ''].filter(Boolean).join(', ')})` : ''}${luzAdj ? ` + S/ ${s0(luzAdj)} de luz por ${niv} tecnologías` : ''}`;
-    let pm, pd, pc = 0, pn = '';
-    if (critico) { pm = techoE; pd = 'ACEPTAR_ESTRATEGICO'; pc = 3; pn = `Punto ${estr ? 'estratégico' : 'importante'}${resp === 'SIN' ? ' y sin otra antena de respaldo cerca' : ''}: perderlo cuesta más que el alza. Techo estratégico = ${porQue}, a cambio de un contrato de 3 años.`; }
-    else if (q === 'A') { pm = techo; pd = 'ACEPTAR_TECHO'; }
-    else if (q === 'B') { pm = n2(L + ((resp === 'FUERTE' ? techo : techoE) - L) / 2); pd = 'AUMENTO_MINIMO'; pc = 3; pn = resp === 'FUERTE' ? 'Hay otra antena de respaldo cerca: aumento mínimo a cambio de un contrato de 3 años con reajuste pactado.' : 'Respaldo parcial: la mitad del techo estratégico, a cambio de un contrato de 3 años.'; }
-    else if (q === 'C') { pm = techo; pd = 'SOLO_IPC'; }
-    else { pm = L; pd = 'NO_AUMENTAR'; pn = `Está sobre la tarifa estándar y su valor es bajo${resp === 'FUERTE' ? ' (hay otra antena de respaldo cerca)' : ''}: renegociar o evaluar reubicar. Si es difícil de reemplazar, márcalo como estratégico.`; }
-    if (motivo === 'luz') {
-      if (!critico) pm = n2((q === 'D' ? L : pm) + luzAdj);
-      pd = 'CONSUMO_LUZ'; pn = (luzAdj ? `Con ${niv} tecnologías el consumo de luz es mayor: se justifica +S/ ${s0(luzAdj)} al mes. ` : 'Tiene una sola tecnología: el consumo no justifica un ajuste por luz. ') + 'Alternativa: pago por consumo real con medidor y recibos.' + (critico ? ' ' + pn : '');
+  /* ---------- 2) estimar el siguiente aumento ---------- */
+  function calc(r, l, ref, c) {
+    const actual = l.last ? n2(l.last.monto) : n2(r._mens || 0), niv = Math.max(1, Math.min(4, Number(r._niv) || 1));
+    const t0 = l.first ? l.first.desde : null, antig = t0 ? yrs(t0, hoy()) : 0;
+    const totalSub = l.first && l.last ? n2(l.last.monto - l.first.monto) : 0;
+    const R = v => { const k = c.redondeo || 1; return Math.round(v / k) * k; };
+    let prom, menor, mayor, intervalo, base, sinHist = false;
+    if (l.inc.length) {
+      prom = l.inc.reduce((a, s) => a + s.d, 0) / l.inc.length;
+      menor = Math.min(...l.inc.map(s => s.d)); mayor = Math.max(...l.inc.map(s => s.d));
+      intervalo = l.gaps.length >= 3 ? median(l.gaps) : l.gaps.reduce((a, g) => a + g, 0) / l.gaps.length;
+      if (!(intervalo > 0.2)) intervalo = ref.g;
+      base = l.lastInc.desde;
+    } else {
+      sinHist = true; prom = actual * ref.p / 100; menor = prom * 0.75; mayor = prom * 1.25; intervalo = ref.g; base = l.last ? l.last.desde : null;
     }
-    if (motivo === 'techo') { pd = 'PAGO_UNICO'; pm = critico ? techoE : (q === 'D' || q === 'B' ? L : pm); pn = 'Techar se trata como un pago único (cotización aparte), no como alza mensual.' + (critico ? ' Al ser crítico, el alquiler puede subir hasta el techo estratégico.' : ''); }
-    const dec = sv.decision || pd, fin = sv.monto_final != null ? Number(sv.monto_final) : pm;
-    const con = sv.contrato_anios != null ? Number(sv.contrato_anios) : pc, rea = sv.reajuste != null ? Number(sv.reajuste) : c.ipc;
-    return { r, L, desde, t, techo, techoE, premio, luzAdj, porQue, resp, estr, critico, vEst, cagr, cer, niv, robos, valor, vNiv, vRep, vRob, alto, encima, q, motivo, pm, pd, pn, dec, fin, con, rea, pu: sv.pago_unico != null ? Number(sv.pago_unico) : null, com: sv.comentario || '', apr: sv.aprobacion || 'PENDIENTE', hasSv: !!SIM.saved.get(String(r.id)) };
+    // tecnologías: dónde se ubica dentro de lo que ya aceptó
+    let sug = niv <= 1 ? (menor + prom) / 2 : niv === 2 ? prom : (prom + mayor) / 2;
+    sug = Math.min(mayor, Math.max(menor, sug));
+    let sugR = R(sug); if (sugR > mayor) sugR = Math.floor(mayor); if (sugR <= 0) sugR = n2(sug);
+    const proxima = base ? addMonths(base, intervalo * 12) : null;
+    const desdeUlt = base ? yrs(base, hoy()) : null;
+    const toca = desdeUlt == null ? 'SIN' : desdeUlt >= intervalo - 1 / 12 ? 'YA' : desdeUlt >= intervalo * 0.75 ? 'PRONTO' : 'NO';
+    const sol = r.solicitud || '', luz = /luz/i.test(sol), techo = /tech/i.test(sol);
+    // propuesta
+    let pd, pm;
+    if (toca === 'NO') { pd = 'ESPERAR'; pm = actual; }
+    else if (toca === 'PRONTO') { pd = sol ? 'MENOR' : 'ESPERAR'; pm = sol ? n2(actual + R(menor)) : actual; }
+    else { pd = 'SUGERIDO'; pm = n2(actual + sugR); }
+    // textos que explican
+    const texTiempo = sinHist
+      ? `No tiene aumentos registrados${l.last ? ` (paga ${soles(actual)} desde ${fmes(l.last.desde)})` : ''}. Se usa el ritmo general de los demás puntos: un aumento cada ${anios(intervalo)}.`
+      : `Está en el punto desde ${fmes(t0)} (${anios(antig)}). Suele subir cada ${anios(intervalo)}${l.gaps.length >= 3 ? ' (lo más frecuente entre sus aumentos)' : ''}. Su último aumento fue en ${fmes(base)}, hace ${anios(desdeUlt)}: ${toca === 'YA' ? 'ya le toca.' : toca === 'PRONTO' ? `está por tocarle (${fmes(proxima)}).` : `aún no le toca; según su ritmo sería desde ${fmes(proxima)}.`}`;
+    const texTec = `Tiene ${niv} tecnología${niv > 1 ? 's' : ''}${r._nivAuto ? ' (calculado del inventario)' : ''}: ${niv <= 1 ? 'es un punto sencillo, por eso se sugiere un poco menos que su promedio' : niv === 2 ? 'se sugiere su promedio por aumento' : 'es un punto importante, por eso se acepta un poco más que su promedio'}${sinHist ? ' (sobre la referencia general).' : ', sin pasar el mayor aumento que ya tuvo.'}`;
+    const texInc = sinHist
+      ? `Como referencia, en los demás puntos cada aumento fue de ${s0(ref.p)} % en promedio (mediana de ${ref.n} aumentos): sobre ${soles(actual)} son unos ${soles(prom)}.`
+      : `Empezó con ${soles(l.first.monto)} y hoy paga ${soles(actual)}: subió ${soles(totalSub)} en total en ${l.inc.length} aumento${l.inc.length > 1 ? 's' : ''}${l.steps.length > l.inc.length ? ` (y ${l.steps.length - l.inc.length} baja${l.steps.length - l.inc.length > 1 ? 's' : ''})` : ''}. En promedio ${soles(prom)} por aumento; el menor fue ${soles(menor)} y el mayor ${soles(mayor)}.`;
+    const lectura = !sinHist && l.inc.length === 1 ? `Solo tiene un aumento registrado (${mas(l.inc[0].d)}): la estimación repite ese aumento porque no hay más historia. Conviene confirmarlo en la reunión.` : sinHist ? 'No hay línea de aumentos para leer su forma de negociar: tomar la cifra como referencia y confirmarla con el propietario.'
+      : (mayor - menor <= Math.max(5, prom * 0.35) ? `Es un propietario constante: sus aumentos son parecidos (entre ${soles(menor)} y ${soles(mayor)}). No hay por qué irse más lejos.` : `Sus aumentos varían (entre ${soles(menor)} y ${soles(mayor)}); el último fue de ${soles(l.lastInc.d)}. Se sugiere quedarse cerca de su promedio.`);
+    const notaSol = luz ? 'Pide por la luz: conviene conversar un pago por consumo real (medidor y recibos) en lugar de subir el alquiler.' : techo ? 'Pide techar: tratarlo como un pago único con cotización, no como aumento mensual.' : '';
+    const sv = SIM.saved.get(String(r.id)) || {}, v42 = sv.decision && DEC[sv.decision];
+    const dec = v42 ? sv.decision : pd;
+    const fin = v42 && sv.monto_final != null ? Number(sv.monto_final) : pm;
+    return { r, l, actual, niv, antig, totalSub, prom: n2(prom), menor: n2(menor), mayor: n2(mayor), intervalo, sug: sugR, nuevo: n2(actual + sugR), proxima, desdeUlt, toca, sinHist, pd, pm, dec, fin,
+      texTiempo, texTec, texInc, lectura, notaSol, com: sv.comentario || '', apr: sv.aprobacion || 'PENDIENTE', hasSv: !!v42 };
   }
-  const sched = x => { if (!x.con) return ''; const a = []; let v = x.fin; for (let i = 1; i <= x.con; i++) { a.push(`Año ${i}: ${s0(v)}`); v = n2(v * (1 + x.rea / 100)); } return a.join(' · '); };
-  const contratoTotal = x => { if (!x.con) return null; let v = x.fin, t = 0; for (let i = 1; i <= x.con; i++) { t += v * 12; v = v * (1 + x.rea / 100); } return n2(t); };
 
+  /* ---------- dibujo de la línea de aumentos (SVG) ---------- */
+  function grafico(x, W = 330, Hh = 120, print = false) {
+    const H = x.l.H; if (!H.length) return '<div class="s42-nog">Sin historial de pagos</div>';
+    const fin = x.proxima && x.toca !== 'SIN' ? (x.proxima > hoy() ? x.proxima : hoy()) : hoy();
+    const pts = H.map(h => ({ t: new Date(h.desde).getTime(), v: Number(h.monto) }));
+    const tEnd = new Date(fin).getTime() + 200 * 864e5, tMin = pts[0].t, tMax = Math.max(tEnd, tMin + 365 * 864e5);
+    const vMin = Math.min(...pts.map(p => p.v)) * 0.94, vMax = Math.max(x.nuevo, ...pts.map(p => p.v)) * 1.04;
+    const pl = 8, pr = 8, pt = 16, pb = 18;
+    const X = t => pl + (t - tMin) / (tMax - tMin) * (W - pl - pr), Y = v => pt + (1 - (v - vMin) / (vMax - vMin || 1)) * (Hh - pt - pb);
+    const col = print ? '#1d4ed8' : '#38bdf8', txt = print ? '#333' : '#cbd5e1', mut = print ? '#888' : '#64748b', grn = print ? '#15803d' : '#4ade80';
+    let d = `M${X(pts[0].t).toFixed(1)},${Y(pts[0].v).toFixed(1)}`;
+    pts.forEach((p, i) => { if (i) d += ` H${X(p.t).toFixed(1)} V${Y(p.v).toFixed(1)}`; });
+    const tNow = new Date(hoy()).getTime(); d += ` H${X(tNow).toFixed(1)}`;
+    const tN = new Date(fin).getTime();
+    const proj = `M${X(tNow).toFixed(1)},${Y(pts[pts.length - 1].v).toFixed(1)} H${X(tN).toFixed(1)} V${Y(x.nuevo).toFixed(1)} H${(W - pr).toFixed(1)}`;
+    const labs = pts.map((p, i) => { const prev = i ? pts[i - 1].v : null, dd = prev == null ? null : p.v - prev; return `<circle cx="${X(p.t).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="2.6" fill="${col}"/>` + (dd == null ? `<text x="${X(p.t).toFixed(1)}" y="${(Y(p.v) - 5).toFixed(1)}" fill="${txt}" font-size="9" text-anchor="start">${s0(p.v)}</text>` : Math.abs(dd) >= 0.01 ? `<text x="${X(p.t).toFixed(1)}" y="${(Y(p.v) - 5).toFixed(1)}" fill="${dd > 0 ? txt : '#f87171'}" font-size="9" text-anchor="middle">${dd > 0 ? '+' : '−'}${s0(Math.abs(dd)).replace(/[.,]00$/, '')}</text>` : ''); }).join('');
+    const yrsL = []; for (let y = new Date(tMin).getUTCFullYear() + 1; y <= new Date(tMax).getUTCFullYear(); y++) { const t = Date.UTC(y, 0, 1); if (t > tMin && t < tMax) yrsL.push(t); }
+    const step = Math.max(1, Math.ceil(yrsL.length / 7));
+    const axis = yrsL.filter((t, i) => i % step === 0).map(t => `<line x1="${X(t).toFixed(1)}" x2="${X(t).toFixed(1)}" y1="${pt - 4}" y2="${Hh - pb}" stroke="${mut}" stroke-opacity=".25"/><text x="${X(t).toFixed(1)}" y="${Hh - 5}" fill="${mut}" font-size="8.5" text-anchor="middle">${new Date(t).getUTCFullYear()}</text>`).join('');
+    return `<svg class="s42-svg" viewBox="0 0 ${W} ${Hh}" width="100%" role="img" aria-label="Línea de aumentos de ${esc(x.r.punto)}">${axis}
+      <line x1="${X(tNow).toFixed(1)}" x2="${X(tNow).toFixed(1)}" y1="${pt - 6}" y2="${Hh - pb}" stroke="${mut}" stroke-dasharray="2 2"/><text x="${(X(tNow) - 3).toFixed(1)}" y="${pt - 8}" fill="${mut}" font-size="8" text-anchor="end">hoy</text>
+      <path d="${d}" fill="none" stroke="${col}" stroke-width="2"/>${labs}
+      <path d="${proj}" fill="none" stroke="${grn}" stroke-width="2" stroke-dasharray="4 3"/>
+      <text x="${(W - pr).toFixed(1)}" y="${(Y(x.nuevo) - 5).toFixed(1)}" fill="${grn}" font-size="9.5" font-weight="700" text-anchor="end">+${s0(x.sug).replace(/[.,]00$/, '')} → ${s0(x.nuevo)}</text></svg>`;
+  }
+
+  /* ---------- guardar ---------- */
   async function loadSaved() {
     SIM.saved = new Map(); SIM.local = false; SIM.err = null;
     const c = sb();
@@ -12348,143 +12392,224 @@ try {
   async function saveOne(id, patch) {
     const cur = Object.assign({}, SIM.saved.get(String(id)) || {}, patch, { directorio_id: Number(id) || id });
     SIM.saved.set(String(id), cur);
-    if (SIM.local) { const o = {}; SIM.saved.forEach((v, k) => o[k] = v); try { localStorage.setItem(LSK, JSON.stringify(o)); } catch (e) {} return true; }
-    const row = {}; ['directorio_id', 'robos', 'decision', 'monto_final', 'contrato_anios', 'reajuste', 'pago_unico', 'comentario', 'aprobacion', 'estrategico'].forEach(k => { if (k in cur) row[k] = cur[k]; });
-    if ('estrategico' in cur) { SIM.estr[String(id)] = cur.estrategico === true; try { localStorage.setItem(ESK, JSON.stringify(SIM.estr)); } catch (e) {} }
-    let { error } = await sb().from(TBL).upsert(row, { onConflict: 'directorio_id' });
-    if (error && /estrategico/i.test(error.message || '')) { delete row.estrategico; ({ error } = await sb().from(TBL).upsert(row, { onConflict: 'directorio_id' })); if (!error) toast('Guardado (la marca de estratégico queda en este navegador hasta ejecutar el SQL)'); }
+    if (SIM.local || !sb()) { const o = {}; SIM.saved.forEach((v, k) => o[k] = v); try { localStorage.setItem(LSK, JSON.stringify(o)); } catch (e) {} return true; }
+    const row = {}; ['directorio_id', 'decision', 'monto_final', 'comentario', 'aprobacion'].forEach(k => { if (k in cur) row[k] = cur[k]; });
+    const { error } = await sb().from(TBL).upsert(row, { onConflict: 'directorio_id' });
     if (error) { toast('No se guardó: ' + error.message); return false; }
     return true;
   }
 
-  /* ---------------- interfaz ---------------- */
-  const M = document.createElement('div'); M.id = 'sim-modal'; M.className = 'hidden'; M.setAttribute('role', 'dialog'); M.setAttribute('aria-modal', 'true');
-  M.innerHTML = '<div class="panel"></div>'; document.body.appendChild(M);
+  /* ---------- estilos propios ---------- */
+  if (!$('v42-sim-css')) {
+    const st = document.createElement('style'); st.id = 'v42-sim-css';
+    st.textContent = `
+#sim-modal > .panel { gap:14px; }
+.s42-h { display:flex; flex-wrap:wrap; justify-content:space-between; gap:10px; align-items:flex-start; }
+.s42-h h3 { font-size:16px; font-weight:800; color:#fff; letter-spacing:.03em; margin:0; }
+.s42-h p { font-size:12px; color:#94a3b8; margin:3px 0 0; max-width:720px; line-height:1.45; }
+.s42-ok { color:#86efac; } .s42-err { color:#fca5a5; }
+.s42-how { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:8px; }
+.s42-how > div { border:1px solid rgba(255,255,255,.1); background:rgba(255,255,255,.035); padding:10px 12px; }
+.s42-how > div > b { display:flex; align-items:center; gap:7px; color:#fff; font-size:12.5px; }
+.s42-how > div > b i { width:22px; height:22px; display:inline-grid; place-items:center; border-radius:50%; background:var(--accent,#38bdf8); color:#04111f; font-style:normal; font-size:11px; }
+.s42-how p { font-size:11.5px; color:#cbd5e1; margin:5px 0 0; line-height:1.45; }
+.s42-tot { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:8px; }
+.s42-tot > div { padding:9px 12px; border:1px solid rgba(255,255,255,.1); background:rgba(255,255,255,.04); }
+.s42-tot b { display:block; font-size:19px; color:#fff; font-variant-numeric:tabular-nums; }
+.s42-tot span { font-size:10.5px; color:#94a3b8; }
+.s42-bar { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+.s42-chip { all:unset; cursor:pointer; font-size:11.5px; font-weight:700; color:#cbd5e1; padding:5px 11px; border:1px solid rgba(255,255,255,.15); border-radius:999px; }
+.s42-chip.on { background:var(--accent,#38bdf8); color:#04111f; border-color:transparent; }
+.s42-bar input { padding:6px 10px; background:rgba(0,0,0,.35); border:1px solid rgba(255,255,255,.15); color:#fff; font-size:12px; min-width:180px; }
+.s42-list { display:flex; flex-direction:column; gap:10px; }
+.s42-r { border:1px solid rgba(255,255,255,.1); border-left:4px solid var(--tc); background:rgba(255,255,255,.03); }
+.s42-r.flash { outline:2px solid var(--accent,#38bdf8); }
+.s42-top { display:grid; grid-template-columns:minmax(170px,1.1fr) minmax(230px,1.5fr) minmax(200px,1fr); gap:14px; padding:12px 14px; align-items:center; cursor:pointer; }
+.s42-top h4 { margin:0; font-size:14px; font-weight:800; color:#fff; }
+.s42-mut { color:#94a3b8; font-size:11px; }
+.s42-toca { display:inline-block; margin-top:5px; font-size:10.5px; font-weight:800; color:var(--tc); border:1px solid var(--tc); padding:1px 8px; border-radius:999px; }
+.s42-sol { margin-top:5px; font-size:11px; color:#fca5a5; }
+.s42-big { text-align:right; }
+.s42-big .k { font-size:10.5px; color:#94a3b8; }
+.s42-big .v { font-size:22px; font-weight:800; color:#4ade80; font-variant-numeric:tabular-nums; line-height:1.1; }
+.s42-big .s { font-size:11.5px; color:#e2e8f0; }
+.s42-svg { display:block; max-height:130px; }
+.s42-nog { font-size:11px; color:#64748b; padding:20px 0; text-align:center; border:1px dashed rgba(255,255,255,.12); }
+.s42-body { display:none; border-top:1px solid rgba(255,255,255,.08); padding:12px 14px; gap:14px; grid-template-columns:1.4fr 1fr; }
+.s42-r.open .s42-body { display:grid; }
+.s42-why { display:flex; flex-direction:column; gap:8px; }
+.s42-why > .s42-c { display:grid; grid-template-columns:26px 1fr; gap:8px; font-size:12px; color:#e2e8f0; line-height:1.45; }
+.s42-why > .s42-c > i { width:24px; height:24px; display:grid; place-items:center; border-radius:50%; background:rgba(56,189,248,.16); color:#7dd3fc; font-style:normal; font-size:11px; font-weight:800; }
+.s42-why h6 { margin:0 0 1px; font-size:10.5px; color:#94a3b8; text-transform:uppercase; letter-spacing:.05em; }
+.s42-lect { font-size:12px; color:#fde68a; background:rgba(250,204,21,.07); border:1px solid rgba(250,204,21,.25); padding:8px 10px; }
+.s42-tl { display:flex; flex-wrap:wrap; gap:4px; font-size:11px; }
+.s42-tl span { display:inline-block;  padding:2px 7px; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.1); color:#cbd5e1; }
+.s42-tl span b { color:#fff; } .s42-tl span.up b { color:#86efac; } .s42-tl span.dn b { color:#fca5a5; }
+.s42-f { display:grid; grid-template-columns:1fr 1fr; gap:8px; align-content:start; }
+.s42-f label { display:flex; flex-direction:column; gap:3px; font-size:10.5px; color:#94a3b8; font-weight:700; }
+.s42-f .full { grid-column:1 / -1; }
+.s42-f input, .s42-f select, .s42-f textarea { padding:7px 9px; background:rgba(0,0,0,.35); border:1px solid rgba(255,255,255,.15); color:#fff; font-size:12.5px; font-family:inherit; }
+.s42-rng { font-size:11px; color:#94a3b8; }
+.s42-more { font-size:11px; color:#7dd3fc; }
+.s42-body > *, .s42-top > *, .s42-why, .s42-c > div { min-width:0; }
+.s42-f { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+.s42-tl span { white-space:normal; }
+@media (max-width: 860px) { .s42-top { grid-template-columns:1fr; } .s42-big { text-align:left; } .s42-body { grid-template-columns:1fr; } }
+`;
+    document.head.appendChild(st);
+  }
+
+  /* ---------- interfaz ---------- */
+  let M = $('sim-modal');
+  if (!M) { M = document.createElement('div'); M.id = 'sim-modal'; M.className = 'hidden'; M.setAttribute('role', 'dialog'); M.setAttribute('aria-modal', 'true'); M.innerHTML = '<div class="panel"></div>'; document.body.appendChild(M); }
   const P = M.querySelector('.panel');
-  function cur() { const c = cfg(), F = fijos(); return SIM.rows.map(r => calc(r, c, F)); }
+  function cur() { const c = cfg(), L = SIM.rows.map(linea), ref = referencia(L); SIM.ref = ref; return SIM.rows.map((r, i) => calc(r, L[i], ref, c)); }
+  const vis = X => X.filter(x => SIM.filtro === 'all' || (SIM.filtro === 'sol' ? x.r.solicitud : SIM.filtro === 'SIN' ? x.sinHist : x.toca === SIM.filtro && !x.sinHist)).filter(x => !SIM.q || String(x.r.punto || '').toUpperCase().includes(SIM.q.toUpperCase()));
   function draw() {
-    const c = cfg(), X = cur(), V = X.filter(x => SIM.filtro === 'all' || (SIM.filtro === 'sol' ? x.r.solicitud : x.q === SIM.filtro));
-    const sel = SIM.filtro === 'all' ? X : X.filter(x => x.r.solicitud);
-    const dm = sel.reduce((a, x) => a + (x.fin - x.L), 0), dp = sel.reduce((a, x) => a + (x.pm - x.L), 0), dt = sel.reduce((a, x) => a + (x.techo - x.L), 0), pu = sel.reduce((a, x) => a + (x.pu || 0), 0);
-    const apr = sel.filter(x => x.apr === 'APROBADO').length;
-    P.innerHTML = `<div class="sim-h"><div><h3>SIMULADOR DE INCREMENTOS</h3><p>Techo por inflación + matriz valor/costo + motivo del pedido → propuesta por punto que puedes cambiar · ${SIM.local ? '<span class="sim-err">guardando solo en este navegador: ejecuta ' + SQLF + ' para guardarlo en Supabase</span>' : '<span class="sim-ok">se guarda en Supabase</span>'}</p></div>
-      <div class="flex gap-2 flex-wrap"><button class="v21-btn ok" data-s="xlsx"><i class="fa-solid fa-file-excel"></i>Excel para aprobación</button><button class="v21-btn" data-s="pdf"><i class="fa-solid fa-print"></i>PDF</button><button class="v21-btn" data-s="close">Cerrar</button></div></div>
-      ${SIM.err && !SIM.local ? `<div class="v21-msg err">No se pudo leer la simulación: ${esc(SIM.err.message)}</div>` : ''}
-      <div class="sim-par">
-        <label>Inflación anual (IPC) %<input data-c="ipc" inputmode="decimal" value="${c.ipc}"><small>Meta del BCRP: 1 % a 3 % · referencia INEI</small></label>
-        <label>Tarifa estándar mensual (S/)<input data-c="tarifa" inputmode="decimal" value="${s0(c.tarifa)}"><small>Separa “debajo” y “encima” del estándar</small></label>
-        <label>Valor alto desde (0–100)<input data-c="umbral" inputmode="numeric" value="${c.umbral}"><small>Valor = tecnologías + sin reemplazo cerca + robos</small></label>
-        <label>Respaldo fuerte: otra antena a ≤ km<input data-c="radio" inputmode="decimal" value="${c.radio}"><small>Cubre mientras se consigue otro punto</small></label>
-        <label>Respaldo parcial hasta (km)<input data-c="parcial" inputmode="decimal" value="${c.parcial}"><small>Más lejos = sin respaldo</small></label>
-        <label>Premio sin respaldo %<input data-c="pSin" inputmode="decimal" value="${c.pSin}"><small>Sobre el techo IPC · parcial: <input data-c="pPar" inputmode="decimal" value="${c.pPar}" style="width:48px;padding:1px 4px"> %</small></label>
-        <label>Luz por tecnología adicional (S/ mes)<input data-c="luzTec" inputmode="decimal" value="${c.luzTec}"><small>2 tecnologías = 1 adicional</small></label>
-        <label>Premio punto estratégico %<input data-c="pEst" inputmode="decimal" value="${c.pEst}"><small>Difícil de conseguir · márcalo en cada punto</small></label>
-        <label>Mostrar<select data-c="filtro"><option value="sol">Solo los que piden algo (${X.filter(x => x.r.solicitud).length})</option><option value="all">Todos los puntos (${X.length})</option>${Object.keys(Q).map(k => `<option value="${k}">Cuadrante: ${Q[k].t} (${X.filter(x => x.q === k).length})</option>`).join('')}</select></label>
+    const X = cur(), V = vis(X);
+    const dS = V.reduce((a, x) => a + (x.toca === 'SIN' ? 0 : x.sug), 0), dF = V.reduce((a, x) => a + (x.fin - x.actual), 0);
+    const cnt = k => X.filter(x => k === 'SIN' ? x.sinHist : x.toca === k && !x.sinHist).length;
+    P.innerHTML = `<div class="s42-h"><div><h3>EVALUACIÓN DE INCREMENTOS</h3><p>Estima el siguiente aumento de cada propietario <b>según cómo ha subido hasta hoy</b>. Si siempre aumentó de a poco, no hay por qué irse más lejos. Es una evaluación: la decisión final se ve en reunión con el equipo de rastreo y las jefaturas. · ${SIM.local ? `<span class="s42-err">se guarda solo en este navegador (ejecuta ${SQLF} para guardarlo en Supabase)</span>` : '<span class="s42-ok">se guarda en Supabase</span>'}</p></div>
+      <div class="flex gap-2 flex-wrap"><button class="v21-btn ok" data-s="pdf"><i class="fa-solid fa-file-pdf"></i>PDF de evaluación</button><button class="v21-btn" data-s="xlsx"><i class="fa-solid fa-file-excel"></i>Excel</button><button class="v21-btn" data-s="close">Cerrar</button></div></div>
+      ${SIM.err && !SIM.local ? `<div class="v21-msg err">No se pudo leer lo guardado: ${esc(SIM.err.message)}</div>` : ''}
+      <div class="s42-how">
+        <div><b><i>1</i>Incrementos que ya tuvo</b><p>Cuánto subió desde que empezó y de cuánto fue cada aumento. El siguiente se calcula con <b>su promedio por aumento</b> y <b>nunca pasa del mayor aumento</b> que ya aceptó.</p></div>
+        <div><b><i>2</i>Tiempo</b><p>Cada cuánto suele subir. Si ya pasó ese tiempo desde su último aumento, <b>ya le toca</b>; si no, se indica desde qué fecha le tocaría.</p></div>
+        <div><b><i>3</i>Tecnologías</b><p>1 tecnología: un poco menos que su promedio. 2: su promedio. 3 o 4: un poco más que su promedio (punto más importante).</p></div>
       </div>
-      <div class="sim-tot">
-        <div><b>${soles(dm)}</b><span>Impacto mensual (tu decisión)</span></div>
-        <div><b>${soles(dm * 12)}</b><span>Impacto anual (tu decisión)</span></div>
-        <div><b>${soles(dp)}</b><span>Mensual si se acepta la propuesta</span></div>
-        <div><b>${soles(dt)}</b><span>Mensual si todos suben al techo IPC</span></div>
-        <div><b>${soles(sel.reduce((a, x) => a + (x.techoE - x.L), 0))}</b><span>Mensual si todos suben al techo estratégico</span></div>
-        <div><b>${sel.filter(x => x.critico).length}</b><span>★ Críticos (valor alto sin respaldo o estratégicos)</span></div>
-        <div><b>${soles(pu)}</b><span>Pagos únicos (techar)</span></div>
-        <div><b>${apr} de ${sel.length}</b><span>Aprobados (2.º filtro)</span></div>
+      <div class="s42-tot">
+        <div><b>${V.length}</b><span>puntos en la lista</span></div>
+        <div><b>${cnt('YA')}</b><span>ya les toca aumento</span></div>
+        <div><b>${soles(dS)}</b><span>al mes si se aplica cada aumento sugerido</span></div>
+        <div><b>${soles(dF)}</b><span>al mes con tus decisiones de hoy (${soles(dF * 12)} al año)</span></div>
       </div>
-      <div class="sim-mx"><span></span><span class="ax">Debajo del estándar (≤ ${s0(c.tarifa)})</span><span class="ax">Encima del estándar</span>
-        <span class="ax v">Alto valor</span>${['A', 'B'].map(qd).join('')}
-        <span class="ax v">Bajo valor</span>${['C', 'D'].map(qd).join('')}</div>
-      <div class="sim-list">${V.map(row).join('') || '<p class="text-[12px] text-slate-400">No hay puntos con ese filtro. Elige “Todos los puntos”.</p>'}</div>`;
-    P.querySelector('[data-c="filtro"]').value = SIM.filtro;
-    function qd(k) { const pts = X.filter(x => x.q === k && (SIM.filtro === 'all' || x.r.solicitud || SIM.filtro === k)); return `<div class="sim-q" style="--q:${Q[k].c}"><h5>${Q[k].t}</h5><p>${Q[k].d}</p><div class="pts">${pts.map(x => `<button data-go="${x.r.id}" title="Valor ${x.valor} · ${soles(x.L)}${x.critico ? ' · crítico' : ''}">${x.critico ? '★ ' : ''}${esc(x.r.punto)}</button>`).join('') || '<span class="mut">—</span>'}</div></div>`; }
+      <div class="s42-bar">
+        ${[['sol', `Piden aumento (${X.filter(x => x.r.solicitud).length})`], ['YA', `Ya les toca (${cnt('YA')})`], ['PRONTO', `Está por tocarles (${cnt('PRONTO')})`], ['NO', `Aún no (${cnt('NO')})`], ['SIN', `Sin historial (${cnt('SIN')})`], ['all', `Todos (${X.length})`]].map(([k, t]) => `<button class="s42-chip ${SIM.filtro === k ? 'on' : ''}" data-fl="${k}">${t}</button>`).join('')}
+        <input type="search" data-s="q" placeholder="Buscar punto…" value="${esc(SIM.q || '')}">
+      </div>
+      <div class="s42-list">${V.map(row).join('') || '<p class="s42-mut">No hay puntos con ese filtro.</p>'}</div>`;
+    const qi = P.querySelector('[data-s="q"]'); if (qi && SIM.focusQ) { qi.focus(); qi.setSelectionRange(qi.value.length, qi.value.length); }
   }
   function row(x) {
-    const r = x.r, qc = Q[x.q].c, inc = x.fin - x.L;
-    return `<article class="sim-r" id="sim-r-${r.id}" style="--q:${qc}" data-id="${r.id}">
-      <div><h4>${esc(r.punto)}</h4><p class="mut">N° ${r._n || ''} · ${esc(r._zona || '')} · ${x.niv} tecnología${x.niv > 1 ? 's' : ''}</p>
-        ${r.solicitud ? `<p class="v35-sol" style="margin:5px 0 0">⚑ ${esc(r.solicitud)}</p>` : '<p class="mut" style="margin-top:5px">Sin pedido del propietario</p>'}
-        <div class="sim-kv" style="margin-top:8px"><span>Pago actual</span><b>${soles(x.L)}</b><span>Último aumento</span><b>${x.desde ? fdate(x.desde) + ' (' + x.t.toFixed(1) + ' años)' : '—'}</b>
-        <span>Tasa histórica</span><b>${x.cagr == null ? '—' : pct(x.cagr) + ' al año'}</b><span>Vs estándar</span><b style="color:${x.encima ? '#fca5a5' : '#86efac'}">${x.L - cfg().tarifa >= 0 ? '+' : ''}${s0(x.L - cfg().tarifa)}</b></div></div>
-      <div><div class="sim-kv"><span>Techo IPC</span><b>${soles(x.techo)} <span class="mut">(+${s0(x.techo - x.L)})</span></b><span>Techo estratégico</span><b style="color:#fcd34d">${soles(x.techoE)} <span class="mut">(+${s0(x.techoE - x.L)})</span></b></div>
-        <p class="mut" style="margin-top:3px">${esc(x.porQue)}</p>
-        <p style="margin-top:5px"><span class="sim-resp r-${x.resp}">${x.resp === 'SIN' ? '● Sin respaldo cerca' : x.resp === 'PARCIAL' ? '◐ Respaldo parcial' : x.resp === 'FUERTE' ? '○ Respaldo fuerte' : '? Sin ubicar'}${x.cer ? ` · ${esc(x.cer.n)} a ${x.cer.d.toFixed(1)} km` : ''}</span>${x.critico ? ' <span class="sim-crit">★ Crítico</span>' : ''}</p>
-        <label class="sim-chk"><input type="checkbox" data-f="estrategico" ${x.estr ? 'checked' : ''}> Punto estratégico / difícil de conseguir</label>
-        <p class="mut" style="margin-top:6px">Valor <b style="color:#fff">${x.valor}</b>/100 · <span class="sim-tag">${Q[x.q].t}</span></p><div class="sim-bar"><i style="width:${x.valor}%"></i></div>
-        <p class="mut" style="margin-top:4px">Puntaje: tecnologías ${x.vNiv} · respaldo ${x.vRep} · robos ${x.vRob}${x.vEst ? ' · estratégico ' + x.vEst : ''}</p>
-        <div class="sim-f" style="margin-top:6px;grid-template-columns:1fr"><label>Robos y recuperos en la zona<select data-f="robos"><option value="ALTA">Alta</option><option value="MEDIA">Media</option><option value="BAJA">Baja</option></select></label></div>
-        <div class="sim-prop" style="margin-top:8px">Propuesta: <b>${soles(x.pm)}</b> (${x.pm - x.L >= 0 ? '+' : ''}${s0(x.pm - x.L)}) · ${esc(DEC[x.pd])}${x.pn ? `<br><span class="mut">${esc(x.pn)}</span>` : ''}</div></div>
-      <div class="sim-f">
-        <label>Tu decisión<select data-f="decision">${Object.keys(DEC).map(k => `<option value="${k}">${esc(DEC[k])}</option>`).join('')}</select></label>
-        <label>Monto final mensual (S/)<input data-f="monto_final" inputmode="decimal" value="${s0(x.fin).replace(/,/g, '')}"></label>
-        <label>Contrato<select data-f="contrato_anios"><option value="0">Sin contrato largo</option><option value="2">2 años</option><option value="3">3 años</option></select></label>
-        <label>Reajuste pactado % anual<input data-f="reajuste" inputmode="decimal" value="${x.rea}" ${x.con ? '' : 'disabled'}></label>
-        ${x.motivo === 'techo' || x.pu ? `<label class="full">Pago único (techar) S/<input data-f="pago_unico" inputmode="decimal" value="${x.pu == null ? '' : x.pu}" placeholder="Monto de la cotización"></label>` : ''}
-        <label class="full">Comentario<textarea data-f="comentario" rows="2" maxlength="500" placeholder="Por qué decides esto">${esc(x.com)}</textarea></label>
-        <label>Aprobación (2.º filtro)<select data-f="aprobacion">${APR.map(a => `<option value="${a}">${a.charAt(0) + a.slice(1).toLowerCase()}</option>`).join('')}</select></label>
-        <div style="display:flex;flex-direction:column;justify-content:flex-end;gap:3px"><span class="mut">Incremento: <b style="color:${inc > 0 ? '#fca5a5' : '#86efac'}">${inc >= 0 ? '+' : ''}${s0(inc)}/mes · ${s0(inc * 12)}/año</b></span>${x.hasSv ? `<button class="v21-mini" data-s="reset" data-id="${r.id}">Volver a la propuesta</button>` : ''}</div>
-        ${x.con ? `<p class="full sim-sched">${sched(x)} · total del contrato ${soles(contratoTotal(x))}</p>` : ''}
+    const r = x.r, tc = TOCA[x.toca].c, open = SIM.open.has(String(r.id)), dif = x.fin - x.actual;
+    const tl = x.l.H.map((h, i, H) => { const d = i ? n2(h.monto - H[i - 1].monto) : null; return `<span class="${d > 0 ? 'up' : d < 0 ? 'dn' : ''}">${fmes(h.desde)}: <b>${s0(h.monto)}</b>${d ? ` (${d > 0 ? '+' : '−'}${s0(Math.abs(d))})` : i ? ' (igual)' : ' (inicio)'}${h.dudoso ? ' ⚠' : ''}</span>`; }).join('');
+    return `<article class="s42-r ${open ? 'open' : ''}" id="sim-r-${r.id}" data-id="${r.id}" style="--tc:${tc}">
+      <div class="s42-top" data-tg="${r.id}">
+        <div><h4>${esc(r.punto)}</h4><p class="s42-mut">N° ${r._n || ''}${r._zona ? ' · ' + esc(r._zona) : ''} · ${x.niv} tecnología${x.niv > 1 ? 's' : ''} · paga ${soles(x.actual)}</p>
+          <span class="s42-toca">${TOCA[x.toca].t}${x.toca === 'NO' || x.toca === 'PRONTO' ? ' · ' + fmes(x.proxima) : ''}</span>
+          ${r.solicitud ? `<p class="s42-sol">⚑ ${esc(r.solicitud)}</p>` : ''}</div>
+        <div>${grafico(x)}</div>
+        <div class="s42-big"><div class="k">Siguiente aumento estimado</div><div class="v">+ S/ ${s0(x.sug)}</div><div class="s">nuevo pago ${soles(x.nuevo)}</div>
+          <div class="s42-rng">${x.sinHist ? 'referencia general' : `ya aceptó entre ${s0(x.menor)} y ${s0(x.mayor)}`}</div>
+          <div class="s42-more">${open ? 'Ocultar detalle ▲' : 'Ver por qué y decidir ▼'}</div></div>
+      </div>
+      <div class="s42-body">
+        <div class="s42-why">
+          <div class="s42-tl">${tl || '<span>Sin pagos registrados</span>'}</div>
+          <div class="s42-c"><i>1</i><div><h6>Incrementos que ya tuvo</h6>${esc(x.texInc)}</div></div>
+          <div class="s42-c"><i>2</i><div><h6>Tiempo</h6>${esc(x.texTiempo)}</div></div>
+          <div class="s42-c"><i>3</i><div><h6>Tecnologías</h6>${esc(x.texTec)}</div></div>
+          <p class="s42-lect">${esc(x.lectura)}${x.notaSol ? '<br>' + esc(x.notaSol) : ''}</p>
+        </div>
+        <div class="s42-f">
+          <label class="full">Tu decisión<select data-f="decision">${Object.keys(DEC).map(k => `<option value="${k}" ${k === x.dec ? 'selected' : ''}>${esc(DEC[k])}</option>`).join('')}</select></label>
+          <label>Pago mensual final (S/)<input data-f="monto_final" inputmode="decimal" value="${n2(x.fin)}"></label>
+          <label>Aprobación<select data-f="aprobacion">${APR.map(a => `<option value="${a}" ${a === x.apr ? 'selected' : ''}>${a.charAt(0) + a.slice(1).toLowerCase()}</option>`).join('')}</select></label>
+          <p class="full s42-mut">Sugerencia del sistema: <b style="color:#fff">${esc(DEC[x.pd])}</b> → ${soles(x.pm)}. Con tu decisión el pago sube <b style="color:${dif > 0 ? '#fca5a5' : '#86efac'}">${mas(dif)}</b> al mes (${mas(dif * 12)} al año).</p>
+          <label class="full">Comentario<textarea data-f="comentario" rows="3" maxlength="500" placeholder="Por qué decides esto">${esc(x.com)}</textarea></label>
+          ${x.hasSv ? `<div class="full"><button class="v21-mini" data-s="reset" data-id="${r.id}">Volver a la sugerencia</button></div>` : ''}
+        </div>
       </div></article>`;
   }
-  function fillSelects() {
-    cur().forEach(x => { const a = $('sim-r-' + x.r.id); if (!a) return; a.querySelector('[data-f="decision"]').value = x.dec; a.querySelector('[data-f="contrato_anios"]').value = String(x.con || 0); a.querySelector('[data-f="aprobacion"]').value = x.apr; a.querySelector('[data-f="robos"]').value = x.robos; });
-  }
-  function redraw() { const y = P.scrollTop; draw(); fillSelects(); P.scrollTop = y; }
+  function redraw() { const y = P.scrollTop; draw(); P.scrollTop = y; }
+  P.addEventListener('input', e => { if (e.target.dataset.s === 'q') { SIM.q = e.target.value; SIM.focusQ = true; redraw(); SIM.focusQ = false; } });
   P.addEventListener('change', async e => {
-    const t = e.target;
-    if (t.dataset.c) {
-      if (t.dataset.c === 'filtro') { SIM.filtro = t.value; redraw(); return; }
-      const c = cfg(), v = num(t.value); if (v == null || v < 0) { redraw(); return; }
-      c[t.dataset.c] = t.dataset.c === 'umbral' ? Math.min(100, Math.round(v)) : v; setCfg(c); redraw(); return;
-    }
-    const f = t.dataset.f, a = t.closest('.sim-r'); if (!f || !a) return;
+    const t = e.target, f = t.dataset.f, a = t.closest('.s42-r'); if (!f || !a) return;
     const id = a.dataset.id, x = cur().find(z => String(z.r.id) === String(id)); if (!x) return;
-    let v = t.type === 'checkbox' ? t.checked : t.value;
-    if (['monto_final', 'reajuste', 'pago_unico'].includes(f)) v = num(v) == null ? null : n2(num(v));
-    if (f === 'contrato_anios') v = Number(v) || 0;
-    const patch = { [f]: v };
+    const patch = {};
+    if (f === 'decision') {
+      patch.decision = t.value;
+      const v = t.value === 'SUGERIDO' ? x.nuevo : t.value === 'MENOR' ? n2(x.actual + x.menor) : (t.value === 'ESPERAR' || t.value === 'NO_AUMENTAR') ? x.actual : x.fin;
+      patch.monto_final = v;
+    } else if (f === 'monto_final') { const v = num(t.value); if (v == null) { redraw(); return; } patch.monto_final = n2(v); patch.decision = 'OTRO'; }
+    else { patch[f] = t.value; if (!x.hasSv) { patch.decision = x.dec; patch.monto_final = x.fin; } }
     if (await saveOne(id, patch)) redraw();
   });
   P.addEventListener('click', async e => {
-    const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.go) { const el = $('sim-r-' + b.dataset.go); if (!el) { SIM.filtro = 'all'; redraw(); } const el2 = $('sim-r-' + b.dataset.go); if (el2) { el2.scrollIntoView({ behavior: 'smooth', block: 'center' }); el2.classList.add('flash'); setTimeout(() => el2.classList.remove('flash'), 1400); } return; }
+    const b = e.target.closest('button');
+    if (!b) { const tg = e.target.closest('[data-tg]'); if (tg) { const id = tg.dataset.tg; SIM.open.has(id) ? SIM.open.delete(id) : SIM.open.add(id); redraw(); } return; }
+    if (b.dataset.fl) { SIM.filtro = b.dataset.fl; redraw(); return; }
     const s = b.dataset.s;
     if (s === 'close') { M.classList.add('hidden'); return; }
-    if (s === 'reset') { const id = b.dataset.id; SIM.saved.delete(String(id)); if (SIM.local) { const o = {}; SIM.saved.forEach((v, k) => o[k] = v); try { localStorage.setItem(LSK, JSON.stringify(o)); } catch (er) {} } else { const { error } = await sb().from(TBL).delete().eq('directorio_id', id); if (error) toast('No se pudo: ' + error.message); } redraw(); return; }
+    if (s === 'reset') { const id = b.dataset.id; SIM.saved.delete(String(id)); if (SIM.local || !sb()) { const o = {}; SIM.saved.forEach((v, k) => o[k] = v); try { localStorage.setItem(LSK, JSON.stringify(o)); } catch (er) {} } else { const { error } = await sb().from(TBL).delete().eq('directorio_id', id); if (error) toast('No se pudo: ' + error.message); } redraw(); return; }
     if (s === 'xlsx') return exportXlsx();
     if (s === 'pdf') return exportPdf();
   });
   M.addEventListener('click', e => { if (e.target === M) M.classList.add('hidden'); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !M.classList.contains('hidden')) M.classList.add('hidden'); });
 
-  function expRows() {
-    const c = cfg();
-    return cur().filter(x => SIM.filtro === 'all' || (SIM.filtro === 'sol' ? x.r.solicitud : x.q === SIM.filtro)).map(x => ({
-      'N°': x.r._n || '', 'PUNTO': x.r.punto, 'ZONA': x.r._zona || '', 'SOLICITUD': x.r.solicitud || '', 'PAGO ACTUAL': n2(x.L), 'ÚLTIMO AUMENTO': fdate(x.desde), 'TASA HISTÓRICA % AÑO': x.cagr == null ? '' : Math.round(x.cagr * 10) / 10,
-      'IPC %': c.ipc, 'TECHO IPC': x.techo, 'TECHO ESTRATÉGICO': x.techoE, 'CÓMO SE CALCULA': x.porQue, 'RESPALDO': x.resp === 'SIN' ? 'Sin respaldo' : x.resp === 'PARCIAL' ? 'Parcial' : x.resp === 'FUERTE' ? 'Fuerte' : 'Sin ubicar', 'ESTRATÉGICO': x.estr ? 'SÍ' : '', 'CRÍTICO': x.critico ? 'SÍ' : '', 'TECNOLOGÍAS': x.niv, 'ANTENA MÁS CERCANA': x.cer ? `${x.cer.n} (${x.cer.d.toFixed(1)} km)` : '', 'ROBOS ZONA': x.robos, 'VALOR (0-100)': x.valor, 'VS TARIFA ESTÁNDAR': n2(x.L - c.tarifa), 'CUADRANTE': Q[x.q].t,
-      'PROPUESTA S/': x.pm, 'PROPUESTA DECISIÓN': DEC[x.pd], 'DECISIÓN ANDREA': DEC[x.dec] || x.dec, 'MONTO FINAL S/': x.fin, 'INCREMENTO MENSUAL': n2(x.fin - x.L), 'INCREMENTO ANUAL': n2((x.fin - x.L) * 12),
-      'CONTRATO (AÑOS)': x.con || '', 'REAJUSTE %': x.con ? x.rea : '', 'TOTAL CONTRATO': contratoTotal(x) ?? '', 'PAGO ÚNICO': x.pu ?? '', 'COMENTARIO': x.com, 'APROBACIÓN': x.apr, 'APROBADO POR': '', 'FECHA': ''
+  /* ---------- exportar ---------- */
+  function expRows(V) {
+    return V.map(x => ({
+      'N°': x.r._n || '', 'PUNTO': x.r.punto, 'ZONA': x.r._zona || '', 'TECNOLOGÍAS': x.niv, 'PEDIDO DEL PROPIETARIO': x.r.solicitud || '',
+      'INICIO': x.l.first ? fdate(x.l.first.desde) : '', 'PAGO INICIAL': x.l.first ? n2(x.l.first.monto) : '', 'PAGO ACTUAL': x.actual, 'SUBIÓ EN TOTAL': x.totalSub, 'N° DE AUMENTOS': x.l.inc.length,
+      'PROMEDIO POR AUMENTO': x.prom, 'MENOR AUMENTO': x.menor, 'MAYOR AUMENTO': x.mayor, 'SUELE SUBIR CADA (AÑOS)': Math.round(x.intervalo * 10) / 10, 'ÚLTIMO AUMENTO': x.l.lastInc ? fdate(x.l.lastInc.desde) : '',
+      '¿LE TOCA?': TOCA[x.toca].t, 'DESDE CUÁNDO': x.proxima ? fdate(x.proxima) : '', 'AUMENTO ESTIMADO': x.sug, 'NUEVO PAGO ESTIMADO': x.nuevo,
+      'SUGERENCIA': DEC[x.pd], 'DECISIÓN': DEC[x.dec] || x.dec, 'PAGO FINAL': n2(x.fin), 'INCREMENTO MENSUAL': n2(x.fin - x.actual), 'INCREMENTO ANUAL': n2((x.fin - x.actual) * 12),
+      'LECTURA': x.lectura, 'COMENTARIO': x.com, 'APROBACIÓN': x.apr
     }));
   }
   function exportXlsx() {
     if (!window.XLSX) { toast('Excel no disponible'); return; }
-    const rows = expRows(); if (!rows.length) { toast('No hay puntos con ese filtro'); return; }
-    const ws = XLSX.utils.json_to_sheet(rows); ws['!cols'] = Object.keys(rows[0]).map(k => ({ wch: Math.min(38, Math.max(9, k.length + 2)) }));
-    const c = cfg(), dm = rows.reduce((a, r) => a + r['INCREMENTO MENSUAL'], 0);
-    const res = XLSX.utils.aoa_to_sheet([['Simulador de incrementos · HUNTER CORE', ''], ['Fecha', fdate(hoy())], ['Inflación anual (IPC) %', c.ipc], ['Tarifa estándar mensual', c.tarifa], ['Valor alto desde', c.umbral], ['Puntos', rows.length], ['Impacto mensual (decisión)', n2(dm)], ['Impacto anual (decisión)', n2(dm * 12)], ['Pagos únicos', n2(rows.reduce((a, r) => a + (Number(r['PAGO ÚNICO']) || 0), 0))], [], ['Cuadrante', 'Regla'], ...Object.values(Q).map(q => [q.t, q.d]), [], ['Luz', 'Pago por consumo real con medidor y recibos, no alza del alquiler'], ['Techar', 'Pago único'], ['Techo estratégico', 'Techo IPC × (1 + ' + c.pSin + '% sin respaldo / ' + c.pPar + '% parcial / +' + c.pEst + '% estratégico) + S/ ' + c.luzTec + ' de luz por cada tecnología adicional'], ['Respaldo', 'Fuerte ≤ ' + c.radio + ' km · parcial ≤ ' + c.parcial + ' km · más lejos = sin respaldo']]);
-    res['!cols'] = [{ wch: 34 }, { wch: 70 }];
-    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Propuestas'); XLSX.utils.book_append_sheet(wb, res, 'Resumen'); XLSX.writeFile(wb, `Simulador_incrementos_${hoy()}.xlsx`);
+    const V = vis(cur()); if (!V.length) { toast('No hay puntos con ese filtro'); return; }
+    const rows = expRows(V), ws = XLSX.utils.json_to_sheet(rows);
+    ws['!cols'] = Object.keys(rows[0]).map(k => ({ wch: k === 'LECTURA' ? 60 : Math.min(30, Math.max(9, k.length + 2)) }));
+    const hrows = []; V.forEach(x => x.l.H.forEach((h, i, H) => hrows.push({ 'PUNTO': x.r.punto, 'DESDE': fdate(h.desde), 'PAGO MENSUAL': n2(h.monto), 'VARIACIÓN S/': i ? n2(h.monto - H[i - 1].monto) : '', 'POR CONFIRMAR': h.dudoso ? 'SÍ' : '' })));
+    const crit = XLSX.utils.aoa_to_sheet([['Evaluación de incrementos · HUNTER CORE', ''], ['Fecha', fdate(hoy())], ['Naturaleza', 'Documento de evaluación referencial. No es una decisión final.'], [],
+      ['1. Incrementos que ya tuvo', 'El siguiente aumento se calcula con el promedio por aumento del propietario y nunca pasa del mayor aumento que ya aceptó.'],
+      ['2. Tiempo', 'Cada cuánto suele subir (lo más frecuente entre sus aumentos). Si ya pasó ese tiempo desde su último aumento, ya le toca.'],
+      ['3. Tecnologías', '1 tecnología: mitad entre su menor aumento y su promedio. 2: su promedio. 3 o 4: mitad entre su promedio y su mayor aumento.'], [],
+      ['Siguiente paso', 'Se sugiere una reunión con el equipo de rastreo y las jefaturas para revisar los puntos estratégicos antes de responder a los propietarios.']]);
+    crit['!cols'] = [{ wch: 28 }, { wch: 110 }];
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Evaluación'); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(hrows.length ? hrows : [{ PUNTO: '' }]), 'Historial'); XLSX.utils.book_append_sheet(wb, crit, 'Criterios');
+    XLSX.writeFile(wb, `Evaluacion_incrementos_${hoy()}.xlsx`);
   }
   function exportPdf() {
-    const rows = expRows(), c = cfg(); if (!rows.length) { toast('No hay puntos con ese filtro'); return; }
-    const dm = rows.reduce((a, r) => a + r['INCREMENTO MENSUAL'], 0);
+    const V = vis(cur()); if (!V.length) { toast('No hay puntos con ese filtro'); return; }
     const w = window.open('', '_blank'); if (!w) { toast('Permite las ventanas emergentes para imprimir'); return; }
-    const tr = rows.map(r => `<tr><td>${esc(r['PUNTO'])}<br><small>${esc(r['SOLICITUD'])}</small></td><td class="n">${s0(r['PAGO ACTUAL'])}</td><td class="n">${s0(r['TECHO IPC'])}<br><small>estratégico ${s0(r['TECHO ESTRATÉGICO'])}</small></td><td>${r['CRÍTICO'] ? '★ ' : ''}${esc(r['CUADRANTE'])}<br><small>valor ${r['VALOR (0-100)']} · respaldo ${esc(r['RESPALDO'])}</small></td><td class="n">${s0(r['PROPUESTA S/'])}<br><small>${esc(r['PROPUESTA DECISIÓN'])}</small></td><td class="n"><b>${s0(r['MONTO FINAL S/'])}</b><br><small>${esc(r['DECISIÓN ANDREA'])}${r['CONTRATO (AÑOS)'] ? ' · contrato ' + r['CONTRATO (AÑOS)'] + ' años, ' + r['REAJUSTE %'] + '%' : ''}${r['PAGO ÚNICO'] ? ' · pago único ' + s0(r['PAGO ÚNICO']) : ''}</small></td><td>${esc(r['COMENTARIO'])}</td><td>${esc(r['APROBACIÓN'])}<br><br>______</td></tr>`).join('');
-    w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Simulador de incrementos ${hoy()}</title><style>body{font:11.5px/1.45 Arial,Helvetica,sans-serif;color:#111;margin:22px}h1{font-size:18px;margin:0}p.m{color:#555;margin:3px 0 12px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #bbb;padding:5px 6px;vertical-align:top;text-align:left}th{background:#f1f1f1;font-size:10.5px}td.n{text-align:right}small{color:#555}.k{display:flex;gap:18px;margin:8px 0 14px}.k b{display:block;font-size:15px}@page{size:landscape;margin:12mm}</style></head><body>
-      <h1>Propuesta de incrementos de alquiler de puntos</h1><p class="m">HUNTER CORE · ${fdate(hoy())} · IPC ${c.ipc}% anual · tarifa estándar S/ ${s0(c.tarifa)} · ${rows.length} punto(s)</p>
-      <div class="k"><div><b>S/ ${s0(dm)}</b>impacto mensual</div><div><b>S/ ${s0(dm * 12)}</b>impacto anual</div><div><b>S/ ${s0(rows.reduce((a, r) => a + (Number(r['PAGO ÚNICO']) || 0), 0))}</b>pagos únicos</div></div>
-      <table><tr><th>Punto</th><th>Pago actual</th><th>Techo IPC</th><th>Cuadrante</th><th>Propuesta</th><th>Decisión</th><th>Comentario</th><th>Aprobación / firma</th></tr>${tr}</table>
-      <p class="m" style="margin-top:12px">Luz: pago por consumo real con medidor y recibos, no alza del alquiler. Techar: pago único. Techo IPC = pago actual × (1 + IPC) ^ años desde el último aumento. Techo estratégico = techo IPC + premio por falta de respaldo / punto estratégico + luz por tecnología adicional.</p>
-      <script>setTimeout(()=>print(),300)<\/script></body></html>`);
+    const dS = V.reduce((a, x) => a + (x.toca === 'SIN' ? 0 : x.sug), 0), dF = V.reduce((a, x) => a + (x.fin - x.actual), 0);
+    const ya = V.filter(x => x.toca === 'YA'), sol = V.filter(x => x.r.solicitud), noT = V.filter(x => x.toca === 'NO' || x.toca === 'PRONTO');
+    const reu = V.filter(x => x.dec === 'REUNION' || (x.niv >= 3 && x.r.solicitud));
+    const resumen = `<table class="t"><tr><th>Punto</th><th>Tec.</th><th class="n">Paga hoy</th><th>Cómo ha subido</th><th>¿Le toca?</th><th class="n">Aumento estimado</th><th class="n">Nuevo pago</th><th>Decisión</th></tr>${V.map(x => `<tr><td><b>${esc(x.r.punto)}</b>${x.r.solicitud ? `<br><small>⚑ ${esc(x.r.solicitud)}</small>` : ''}</td><td class="c">${x.niv}</td><td class="n">${s0(x.actual)}</td><td><small>${x.sinHist ? 'Sin aumentos registrados' : `+${s0(x.totalSub)} en ${x.l.inc.length} aumento${x.l.inc.length > 1 ? 's' : ''} desde ${x.l.first.desde.slice(0, 4)} · prom. ${s0(x.prom)}`}</small></td><td><small>${TOCA[x.toca].t}${x.toca !== 'YA' && x.proxima ? ' (' + fmes(x.proxima) + ')' : ''}</small></td><td class="n"><b>+${s0(x.sug)}</b></td><td class="n">${s0(x.nuevo)}</td><td><small>${esc(DEC[x.dec])}${Math.abs(x.fin - x.nuevo) > 0.005 ? ' · ' + s0(x.fin) : ''}${x.apr !== 'PENDIENTE' ? ' · ' + x.apr.toLowerCase() : ''}</small></td></tr>`).join('')}</table>`;
+    const fichas = V.map(x => `<section class="f"><div class="fh"><h3>${esc(x.r.punto)}</h3><span style="border-color:${TOCA[x.toca].c};color:${TOCA[x.toca].c === '#94a3b8' ? '#555' : '#111'}">${TOCA[x.toca].t}</span></div>
+      <p class="mm">${x.r._zona ? esc(x.r._zona) + ' · ' : ''}${x.niv} tecnología${x.niv > 1 ? 's' : ''} · paga ${soles(x.actual)}${x.r.solicitud ? ' · Pedido: ' + esc(x.r.solicitud) : ''}</p>
+      <div class="fg"><div>${grafico(x, 330, 120, true)}<p class="tl">${x.l.H.map((h, i, H) => `${fmes(h.desde)}: ${s0(h.monto)}${i && Math.abs(h.monto - H[i - 1].monto) >= 0.01 ? ` (${h.monto > H[i - 1].monto ? '+' : '−'}${s0(Math.abs(h.monto - H[i - 1].monto))})` : ''}${h.dudoso ? ' ⚠' : ''}`).join(' · ')}</p></div>
+      <div><p><b>1. Incrementos que ya tuvo.</b> ${esc(x.texInc)}</p><p><b>2. Tiempo.</b> ${esc(x.texTiempo)}</p><p><b>3. Tecnologías.</b> ${esc(x.texTec)}</p><p class="le">${esc(x.lectura)}${x.notaSol ? ' ' + esc(x.notaSol) : ''}</p>
+      <p class="res">Aumento estimado: <b>+ ${soles(x.sug)}</b> → nuevo pago <b>${soles(x.nuevo)}</b>${x.toca !== 'YA' && x.proxima ? ` · desde ${fmes(x.proxima)}` : ''}. Decisión: <b>${esc(DEC[x.dec])}</b>${Math.abs(x.fin - x.actual) > 0.005 ? ` (${soles(x.fin)})` : ''}.${x.com ? ' Comentario: ' + esc(x.com) : ''}</p></div></div></section>`).join('');
+    w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Evaluación de incrementos ${hoy()}</title><style>
+      body{font:11.5px/1.5 Arial,Helvetica,sans-serif;color:#1f2937;margin:26px 30px}h1{font-size:20px;margin:0;color:#0f172a}h2{font-size:14px;margin:20px 0 6px;color:#0f172a;border-bottom:2px solid #0f172a;padding-bottom:3px}
+      .sub{color:#555;margin:2px 0 10px}.aviso{border:1px solid #f59e0b;background:#fffbeb;padding:9px 12px;margin:10px 0 4px}.k{display:flex;gap:10px;margin:8px 0}.k div{flex:1;border:1px solid #ddd;padding:8px 10px}.k b{display:block;font-size:17px;color:#0f172a}
+      .cr{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.cr div{border:1px solid #ddd;padding:8px 10px}.cr b{display:block;margin-bottom:3px}
+      table.t{border-collapse:collapse;width:100%}.t th,.t td{border:1px solid #ccc;padding:5px 6px;vertical-align:top;text-align:left}.t th{background:#f1f5f9;font-size:10.5px}.t td.n,.t th.n{text-align:right}.t td.c{text-align:center}small{color:#555}
+      .f{border:1px solid #ddd;padding:10px 12px;margin:10px 0;page-break-inside:avoid}.fh{display:flex;justify-content:space-between;align-items:center}.fh h3{margin:0;font-size:14px}.fh span{border:1.5px solid;border-radius:99px;padding:1px 9px;font-size:10.5px;font-weight:700}
+      .mm{color:#555;margin:2px 0 6px}.fg{display:grid;grid-template-columns:330px 1fr;gap:14px}.fg p{margin:0 0 5px}.tl{font-size:10px;color:#555}.le{background:#fef9c3;padding:5px 8px}.res{border-top:1px solid #ddd;padding-top:5px}
+      ul{margin:4px 0 0 18px;padding:0}li{margin:3px 0}.firma{display:grid;grid-template-columns:repeat(3,1fr);gap:30px;margin-top:46px;text-align:center;font-size:10.5px}.firma div{border-top:1px solid #333;padding-top:4px}
+      @page{size:A4;margin:12mm}@media print{.f{break-inside:avoid}}</style></head><body>
+      <h1>Evaluación de incrementos de alquiler de puntos</h1><p class="sub">HUNTER CORE · Directorio de antenas · ${fdate(hoy())} · ${V.length} punto(s) evaluado(s)</p>
+      <div class="aviso"><b>Documento de evaluación.</b> Las cifras son una estimación referencial hecha con el historial de pagos de cada propietario. No constituyen una decisión ni un compromiso con los propietarios: la decisión final se tomará en reunión con el equipo de rastreo y las jefaturas.</div>
+      <h2>1. Objetivo</h2><p>Estimar cuánto podría subir el alquiler de cada punto en su siguiente aumento, respetando la forma en que cada propietario ha negociado hasta hoy, para responder a los pedidos de aumento con un criterio uniforme y evitar aumentos mayores a los que el propio historial justifica.</p>
+      <h2>2. Criterios de evaluación</h2><div class="cr"><div><b>1. Incrementos que ya tuvo</b>Cuánto subió desde que empezó y de cuánto fue cada aumento. El siguiente se calcula con su promedio por aumento y nunca pasa del mayor aumento que ya aceptó.</div><div><b>2. Tiempo</b>Cada cuánto suele subir (lo más frecuente entre sus aumentos). Si ya pasó ese tiempo desde su último aumento, le toca; si no, se indica desde cuándo.</div><div><b>3. Tecnologías</b>1 tecnología: un poco menos que su promedio. 2: su promedio. 3 o 4: un poco más que su promedio, por ser un punto más importante.</div></div>
+      <h2>3. Resumen</h2><div class="k"><div><b>${V.length}</b>puntos evaluados</div><div><b>${ya.length}</b>ya les toca aumento</div><div><b>${soles(dS)}</b>más al mes si se aplica cada aumento estimado</div><div><b>${soles(dF)}</b>más al mes con las decisiones registradas (${soles(dF * 12)} al año)</div></div>${resumen}
+      <h2>4. Detalle por punto</h2><p class="sub">La línea azul es el pago mensual real; la línea verde punteada es el siguiente aumento estimado.</p>${fichas}
+      <h2>5. Conclusiones</h2><ul>
+        <li>Los aumentos estimados siguen la línea de cada propietario: ninguno supera el mayor aumento que ese propietario ya tuvo.${V.some(x => x.sinHist) ? ' Los puntos sin historial usan una referencia general y deben confirmarse.' : ''}</li>
+        ${ya.length ? `<li>${ya.length} punto(s) ya cumplieron su tiempo habitual entre aumentos: ${ya.map(x => esc(x.r.punto)).join(', ')}.</li>` : ''}
+        ${noT.length ? `<li>${noT.length} punto(s) aún no cumplen su tiempo habitual; se sugiere esperar a la fecha indicada o, si insisten, ofrecer su menor aumento: ${noT.map(x => esc(x.r.punto) + ' (' + fmes(x.proxima) + ')').join(', ')}.</li>` : ''}
+        ${sol.length ? `<li>${sol.length} propietario(s) han pedido aumento o algún cambio: ${sol.map(x => esc(x.r.punto)).join(', ')}.</li>` : ''}
+        <li>Los pedidos por luz conviene tratarlos como pago por consumo real (medidor y recibos), y los de techado como pago único, no como aumento mensual.</li></ul>
+      <h2>6. Siguiente paso sugerido</h2><p>Se sugiere <b>una reunión con el equipo de rastreo y las jefaturas</b> para revisar el tema estratégico antes de responder a los propietarios: qué puntos son difíciles de reemplazar por cobertura, robos y recuperos en la zona, o falta de otra antena cerca, y si en esos casos se justifica aceptar un monto distinto al estimado.${reu.length ? ` Puntos a priorizar en la reunión: ${reu.map(x => esc(x.r.punto)).join(', ')}.` : ''}</p>
+      <div class="firma"><div>Elaborado por</div><div>Equipo de rastreo</div><div>Jefatura</div></div>
+      <script>setTimeout(()=>print(),400)<\/script></body></html>`);
     w.document.close();
   }
 
@@ -12494,15 +12619,18 @@ try {
     let rows = api.rows();
     if (!rows.length) { await api.load(); rows = api.rows(); }
     SIM.rows = rows.filter(r => (r._mens || 0) > 0 || (r._hist || []).length);
-    P.innerHTML = '<div class="v21-msg ok">Preparando el simulador…</div>'; M.classList.remove('hidden');
+    P.innerHTML = '<div class="v21-msg ok">Preparando la evaluación…</div>'; M.classList.remove('hidden');
     await loadSaved();
-    draw(); fillSelects(); P.scrollTop = 0;
+    if (!SIM.rows.some(r => r.solicitud)) SIM.filtro = 'YA';
+    draw(); P.scrollTop = 0;
   }
   window.__mdzSimulador = openSim;
+  window.__mdzEval42 = { linea, referencia, calc: (r, l, ref) => calc(r, l, ref, cfg()) };
   function addBtn() {
-    const ref = $('dir-rep'); if (!ref || $('dir-sim')) return;
-    const b = document.createElement('button'); b.id = 'dir-sim'; b.className = 'v21-btn'; b.type = 'button'; b.innerHTML = '<i class="fa-solid fa-scale-balanced"></i>Simulador de incrementos';
-    b.addEventListener('click', openSim); ref.after(b);
+    const ref = $('dir-rep'); if (!ref) return;
+    let b = $('dir-sim');
+    if (!b) { b = document.createElement('button'); b.id = 'dir-sim'; b.className = 'v21-btn'; b.type = 'button'; b.addEventListener('click', openSim); ref.after(b); }
+    b.innerHTML = '<i class="fa-solid fa-scale-balanced"></i>Evaluación de incrementos';
   }
   addBtn(); setTimeout(addBtn, 1500);
 })();
