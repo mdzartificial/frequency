@@ -1,5 +1,5 @@
-/* HUNTER CORE v40 · código de la app (antes estaba dentro de index.html). No editar a mano: se genera con build38.py */
-window.__mdzBuild = "v40";
+/* HUNTER CORE v41 · código de la app (antes estaba dentro de index.html). No editar a mano: se genera con build38.py */
+window.__mdzBuild = "v41";
 /* ===== núcleo ===== */
 
     const HUNTER_SUPABASE_URL = "https://uswtlvzyrujjjmbsbnmj.supabase.co";
@@ -8047,13 +8047,13 @@ try {
       month: ok ? MESES[date.getMonth()] + ' ' + date.getFullYear() : cl(r.hoja) || 'SIN FECHA', mk: ok ? date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') : '0000',
       type: cl(r.tipo), brand: cl(r.marca), model: cl(r.modelo), mod: cl(r.modalidad), ins: cl(r.aseguradora), devRaw: cl(r.dispositivo), ...devInfo(r.dispositivo),
       devst: cl(r.estado_dispositivo), plate: cl(r.placa), date: ok ? date : null, hour: isFinite(hh) && hh >= 0 && hh < 24 ? hh : null, horaTxt: r.hora_denuncia || '',
-      diff: pDiff(r.demora_txt), diffTxt: r.demora_txt || '', trec: pDiff(r.tiempo_recupero_txt), trecTxt: r.tiempo_recupero_txt || '', lrec: cl(r.lugar_recupero),
+      diff: pDiff(r.demora_txt), diffTxt: r.demora_txt || '', trec: pDiff(r.tiempo_recupero_txt), trecTxt: r.tiempo_recupero_txt || '', lrec: cl(r.lugar_recupero), lrob: String(r.lugar_robo || '').replace(/\s+/g, ' ').trim().toUpperCase(), lrecTxt: String(r.lugar_recupero || '').replace(/\s+/g, ' ').trim().toUpperCase(), vlu: cl(r.vlu), taxiRaw: cl(r.taxi), reconfRaw: cl(r.reconfirmado),
       reconf: /^SI/.test(cl(r.reconfirmado)), taxi: /^SI/.test(cl(r.taxi)), obs: r.observacion || '', owner: cl(r.propietario), fuente: r.fuente || '',
       coords: k ? [D[k][0] + (hash(r.clave) - .5) * .014, D[k][1] + (hash(r.clave + '·') - .5) * .014] : null,
     };
     o.daysOpen = !o.recovered && o.date ? Math.max(0, Math.floor((limaNow() - o.date) / 864e5)) : null;
     o.statusPrev = cl(r.status_anterior); o.statusChanged = r.status_cambiado || null; o.carga = r.ultima_carga || null;
-    o.h = [o.plate, o.month, o.zone, o.type, o.brand, o.model, o.mod, o.ins, o.devRaw, o.cls, o.tags.join(' '), o.devst, o.status, cl(o.obs), o.lrec, o.owner, o.op].join(' ');
+    o.h = [o.plate, o.month, o.zone, o.type, o.brand, o.model, o.mod, o.ins, o.devRaw, o.cls, o.tags.join(' '), o.devst, o.status, cl(o.obs), o.lrec, cl(o.lrob), o.vlu, o.owner, o.op].join(' ');
     return o;
   }
   const count = (rs, f) => { const o = {}; rs.forEach(r => [].concat(f(r)).forEach(k => { if (k) o[k] = (o[k] || 0) + 1; })); return o; };
@@ -8218,7 +8218,7 @@ try {
   }
   function vDatos(d) {
     const h = $('rcv-datos'), n = Math.min(d.length, 500);
-    h.innerHTML = `<div class="card p-4"><p class="text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-2">${d.length.toLocaleString()} registros${REC.q ? ` para “${esc(REC.q)}”` : ''} · mostrando ${n}</p><div class="v10-scroll-x" style="max-height:calc(100vh - 300px);overflow:auto"><table class="v26-tbl"><tr><th>Fecha</th><th>N° Op.</th><th>Placa</th><th>Zona</th><th>Vehículo</th><th>Dispositivo</th><th>Modalidad</th><th>Hora</th><th>Demora</th><th>Estado</th><th>Días abierto</th><th>Cambio de estado</th><th>Observación</th></tr>${d.slice(0, 500).map(r => `<tr><td>${fd(r.date)}</td><td>${esc(r.op || '')}</td><td><b>${esc(r.plate)}</b></td><td>${esc(r.zone)}</td><td>${esc([r.type, r.brand, r.model].filter(Boolean).join(' '))}</td><td><span class="v26-tag" style="background:${CLSC[r.cls] || '#334155'}33;color:${CLSC[r.cls] || '#fff'}">${esc(r.devRaw || '-')}</span></td><td>${esc(r.mod)}</td><td>${esc(r.horaTxt || '-')}</td><td>${esc(r.diffTxt || '-')}</td><td><span class="v26-tag" style="background:${r.recovered ? '#064e3b' : '#78350f'};color:#fff">${esc(r.status || '-')}</span></td><td>${r.daysOpen == null ? '-' : `<b style="color:${r.daysOpen > 30 ? '#f87171' : r.daysOpen > 7 ? '#fbbf24' : '#e2e8f0'}">${r.daysOpen}</b>`}</td><td style="font-size:10.5px">${r.statusPrev ? `${esc(r.statusPrev)} → <b>${esc(r.status)}</b><br><span class="text-slate-500">${fdt(r.statusChanged)}</span>` : '-'}</td><td style="max-width:260px">${esc(String(r.obs).slice(0, 160))}</td></tr>`).join('')}</table></div></div>`;
+    h.innerHTML = `<div class="card p-4"><p class="text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-2">${d.length.toLocaleString()} registros${REC.q ? ` para “${esc(REC.q)}”` : ''} · mostrando ${n}</p><div class="v10-scroll-x" style="max-height:calc(100vh - 300px);overflow:auto"><table class="v26-tbl"><tr><th>Fecha</th><th>N° Op.</th><th>Placa</th><th>Lugar de robo</th><th>Vehículo</th><th>Dispositivo</th><th>Modalidad</th><th>Hora</th><th>Demora</th><th>Estado</th><th>Tiempo de recupero</th><th>Lugar de recupero</th><th>Días abierto</th><th>Cambio de estado</th><th>Observación</th></tr>${d.slice(0, 500).map(r => `<tr><td>${fd(r.date)}</td><td>${esc(r.op || '')}</td><td style="white-space:nowrap"><b>${esc(r.plate)}</b></td><td style="min-width:150px;white-space:normal">${esc(r.lrob || r.zone)}</td><td>${esc([r.type, r.brand, r.model].filter(Boolean).join(' '))}</td><td><span class="v26-tag" style="background:${CLSC[r.cls] || '#334155'}33;color:${CLSC[r.cls] || '#fff'}">${esc(r.devRaw || '-')}</span></td><td>${esc(r.mod)}</td><td>${esc(r.horaTxt || '-')}</td><td>${esc(r.diffTxt || '-')}</td><td><span class="v26-tag" style="background:${r.recovered ? '#064e3b' : '#78350f'};color:#fff">${esc(r.status || '-')}</span></td><td>${esc(r.trecTxt || '-')}</td><td style="min-width:150px;white-space:normal">${esc(r.lrecTxt || r.lrec || '-')}</td><td>${r.daysOpen == null ? '-' : `<b style="color:${r.daysOpen > 30 ? '#f87171' : r.daysOpen > 7 ? '#fbbf24' : '#e2e8f0'}">${r.daysOpen}</b>`}</td><td style="font-size:10.5px">${r.statusPrev ? `${esc(r.statusPrev)} → <b>${esc(r.status)}</b><br><span class="text-slate-500">${fdt(r.statusChanged)}</span>` : '-'}</td><td style="max-width:260px">${esc(String(r.obs).slice(0, 160))}</td></tr>`).join('')}</table></div></div>`;
   }
 
   // ---------- v27: proyecciones, estimaciones e historial de cargas ----------
@@ -8494,7 +8494,7 @@ try {
       : MV.mode === 'heat' ? '<span class="v27-grad heat"><i></i>menos → más robos</span>'
       : '<span><b class="v27-ldot ok"></b>Recuperado</span><span><b class="v27-ldot open"></b>En proceso</span>') + ov;
   }
-  const popup = r => `<div class="v27-pop"><b>${esc(r.plate || 'CASO')}</b>${r.op ? ` · Op. ${esc(r.op)}` : ''}<div class="st ${r.recovered ? 'ok' : 'op'}">${r.recovered ? 'RECUPERADO' : 'EN PROCESO' + (r.daysOpen != null ? ' · ' + r.daysOpen + ' días' : '')}</div>📍 ${esc(r.zone || '-')}<br>🚗 ${esc([r.type, r.brand, r.model].filter(Boolean).join(' '))}<br>📡 ${esc(r.devRaw || '-')}${r.devst ? ' · ' + esc(r.devst) : ''}<br>⚠ ${esc(r.mod || '-')}<br>🕒 ${esc(r.horaTxt || '-')} · demora ${esc(r.diffTxt || '-')}<br>📅 ${fd(r.date)}</div>`;
+  const popup = r => `<div class="v27-pop"><b>${esc(r.plate || 'CASO')}</b>${r.op ? ` · Op. ${esc(r.op)}` : ''}<div class="st ${r.recovered ? 'ok' : 'op'}">${r.recovered ? 'RECUPERADO' : 'EN PROCESO' + (r.daysOpen != null ? ' · ' + r.daysOpen + ' días' : '')}</div>📍 Robo: ${esc(r.lrob || r.zone || '-')}${r.lrec ? `<br>🏁 Recupero: ${esc(r.lrecTxt || r.lrec)}${r.trecTxt ? ' · ' + esc(r.trecTxt) : ''}` : ''}<br>🚗 ${esc([r.type, r.brand, r.model].filter(Boolean).join(' '))}<br>📡 ${esc(r.devRaw || '-')}${r.devst ? ' · ' + esc(r.devst) : ''}<br>⚠ ${esc(r.mod || '-')}<br>🕒 ${esc(r.horaTxt || '-')} · demora ${esc(r.diffTxt || '-')}<br>📅 ${fd(r.date)}</div>`;
   function draw(M, rs, color) {
     if (!M) return; M.rows = rs; M.color = color; Object.values(M.L).forEach(l => l.clearLayers()); M.pts = [];
     const withC = rs.filter(r => r.coords); withC.forEach(r => M.pts.push(r.coords));
@@ -8618,7 +8618,7 @@ try {
   $('rc-csv').addEventListener('click', () => {
     const d = filt(); if (!d.length) { toast('No hay registros para exportar'); return; }
     const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const csv = [['Fecha', 'N° Op', 'Mes', 'Estado', 'Zona', 'Tipo', 'Marca', 'Modelo', 'Placa', 'Modalidad', 'Aseguradora', 'Dispositivo', 'Tecnología', 'Hora denuncia', 'Demora', 'Tiempo recupero', 'Lugar recupero'], ...d.map(r => [fd(r.date), r.op, r.month, r.status, r.zone, r.type, r.brand, r.model, r.plate, r.mod, r.ins, r.devRaw, r.cls, r.horaTxt, r.diffTxt, r.trecTxt, r.lrec])].map(x => x.map(q).join(',')).join('\n');
+    const csv = [['Fecha', 'N° Op', 'Mes', 'Estado', 'Zona', 'Tipo', 'Marca', 'Modelo', 'Placa', 'Modalidad', 'Aseguradora', 'Dispositivo', 'Tecnología', 'Hora denuncia', 'Demora', 'Tiempo recupero', 'Lugar recupero', 'Lugar de robo', 'Taxi', 'Estado del dispositivo', 'VLU', 'Reconfirmado', 'Observación'], ...d.map(r => [fd(r.date), r.op, r.month, r.status, r.zone, r.type, r.brand, r.model, r.plate, r.mod, r.ins, r.devRaw, r.cls, r.horaTxt, r.diffTxt, r.trecTxt, r.lrec, r.lrob, r.taxiRaw, r.devst, r.vlu, r.reconfRaw, r.obs])].map(x => x.map(q).join(',')).join('\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' })); a.download = `recuperos_${new Date().toISOString().slice(0, 10)}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('CSV exportado');
   });
 
@@ -8840,7 +8840,7 @@ try {
         <div class="rp-kpis"><div><b>${W7.length} ${varTxt(W7.length, P7.length)}</b><span>Robos de la semana (anterior: ${P7.length})</span></div><div><b>${recDe7} · ${pct(recDe7, W7.length)}%</b><span>Ya recuperados de la semana</span></div><div><b>${abiertos.length}</b><span>Casos abiertos (${viejos} con +30 días)</span></div><div><b>${dem != null ? fmtM(dem) : '—'}</b><span>Demora mediana de denuncia</span></div></div>
         ${img(gW)}
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${img(gT)}${img(gZ)}</div>
-        ${W7.length ? `<table><thead><tr><th>Fecha</th><th>Placa</th><th>Zona</th><th>Vehículo</th><th>Tecnología</th><th>Modalidad</th><th>Estado</th></tr></thead><tbody>${W7.slice(0, 45).map(r => `<tr><td>${fd(r.date)}</td><td>${esc(r.plate || '')}</td><td>${esc(r.zone || '')}</td><td>${esc([r.brand, r.model].filter(Boolean).join(' '))}</td><td>${esc(r.cls)}</td><td>${esc(r.mod || '')}</td><td class="${r.recovered ? 'ok' : 'bad'}">${r.recovered ? 'Recuperado' : 'En proceso'}</td></tr>`).join('')}</tbody></table>${W7.length > 45 ? `<p class="muted">… y ${W7.length - 45} más (ver módulo Recuperos).</p>` : ''}` : '<p class="ok">No se registraron robos con fecha en esta semana.</p>'}`;
+        ${W7.length ? `<table><thead><tr><th>Fecha</th><th>Placa</th><th>Lugar de robo</th><th>Vehículo</th><th>Dispositivo</th><th>Modalidad</th><th>Estado</th><th>Lugar de recupero</th><th>Tiempo</th></tr></thead><tbody>${W7.slice(0, 45).map(r => `<tr><td>${fd(r.date)}</td><td>${esc(r.plate || '')}</td><td>${esc(r.lrob || r.zone || '')}</td><td>${esc([r.brand, r.model].filter(Boolean).join(' '))}</td><td>${esc(r.devRaw || r.cls)}</td><td>${esc(r.mod || '')}</td><td class="${r.recovered ? 'ok' : 'bad'}">${r.recovered ? 'Recuperado' : 'En proceso'}</td><td>${esc(r.lrecTxt || r.lrec || '')}</td><td>${esc(r.recovered ? (r.trecTxt || '') : '')}</td></tr>`).join('')}</tbody></table>${W7.length > 45 ? `<p class="muted">… y ${W7.length - 45} más (ver módulo Recuperos).</p>` : ''}` : '<p class="ok">No se registraron robos con fecha en esta semana.</p>'}`;
       if (opt.mapa) { const A = antenas(), F = focosDe(d); h += `<h2>Mapa táctico de la semana</h2>${mapaSvg(A, F, W7) || '<p class="muted">Sin ubicaciones para dibujar.</p>'}`;
         if (A.length) { const cv = cobertura(d, A, REC.ANT.r || 8); h += `<p>Cobertura: <b>${pct(cv.cubiertos, cv.C.length)}%</b> de los robos ocurrió a ≤ ${REC.ANT.r || 8} km de una antena; <b class="${cv.unc.length ? 'warn' : 'ok'}">${cv.unc.length}</b> quedaron fuera.${cv.sug.length ? ` Próxima antena sugerida: <b>${cv.sug.map((s, i) => `${i + 1}) ${esc(s.k)} (cubriría ${s.n})`).join(' · ')}</b>.` : ''}</p>`; } }
       if (opt.proy && S && S.n >= 3) h += `<h2>Proyecciones</h2>${img(gP)}${Z.length ? `<table><thead><tr><th>Zona en alza</th><th class="n">Últimos 30 días</th><th class="n">Promedio mensual previo</th><th class="n">Proyección 30 días</th><th class="n">Abiertos</th></tr></thead><tbody>${Z.slice(0, 8).map(z => `<tr><td>${esc(z.k)}</td><td class="n">${z.d30}</td><td class="n">${z.base}</td><td class="n"><b>${z.proy}</b></td><td class="n">${z.o}</td></tr>`).join('')}</tbody></table>` : '<p class="ok">Ninguna zona muestra un alza marcada.</p>'}<p class="muted">Regresión lineal con ${S.n} meses completos; rango con 80% de confianza. Estimación, no certeza.</p>`;
@@ -11161,45 +11161,120 @@ try {
     openRecList(lbl, rows, cfg[0]);
   });
   function openRecList(lbl, rows, tab) {
+    // v41: lista de casos con TODOS los datos del Excel de consola (lugar de robo, lugar de recupero,
+    // dispositivo tal cual: GPS / DETEKTOR, GPS-PP, GPS AMI, LOJACK - VLU7…) + ficha del caso al hacer clic.
     const mes = ($('rcf-mes') || {}).value, per = $('rcf-per') ? $('rcf-per').selectedOptions[0].textContent : '';
     const scope = mes && mes !== 'TODOS' ? mes : per;
     const dev = isDev();
     const st = { tab, q: '' };
+    if (!document.getElementById('v41-rl-css')) {
+      const s = document.createElement('style'); s.id = 'v41-rl-css';
+      s.textContent = `#v32-rl .v41-box{width:min(1700px,97vw);max-width:none}
+#v32-rl table{font-size:12px}
+#v32-rl thead th{z-index:2}
+#v32-rl td.wrap{white-space:normal;min-width:170px;max-width:260px;line-height:1.3}
+#v32-rl td.obs{white-space:normal;min-width:220px;max-width:340px;color:#94a3b8;font-size:11px;line-height:1.3}
+#v32-rl tbody tr{cursor:pointer}
+#v32-rl tbody tr:hover td{background:rgba(255,255,255,.04)}
+#v32-rl .sk{position:sticky;left:0;z-index:1;background:rgba(10,14,22,.98)}
+#v32-rl thead .sk{z-index:3}
+.v41-dv{display:inline-block;padding:2px 8px;font-weight:800;font-size:11px;border-radius:3px;white-space:nowrap;letter-spacing:.02em}
+.v41-st{display:inline-block;padding:2px 8px;font-weight:800;font-size:11px;border-radius:3px;white-space:nowrap}
+.v41-hint{font-size:10.5px;color:#64748b}
+#v41-ficha{position:fixed;inset:0;z-index:10060;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px}
+#v41-ficha .fx{width:min(760px,96vw);max-height:90vh;overflow:auto;background:rgba(10,14,22,.99);border:1px solid rgba(255,255,255,.14);box-shadow:0 20px 60px rgba(0,0,0,.6)}
+#v41-ficha .tr{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:stretch;margin:14px 18px}
+#v41-ficha .tr>div.p{border:1px solid rgba(255,255,255,.12);padding:10px 12px}
+#v41-ficha .tr .ar{display:flex;flex-direction:column;align-items:center;justify-content:center;color:#94a3b8;font-size:11px;text-align:center;min-width:90px}
+#v41-ficha .tr small{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#94a3b8;margin-bottom:4px}
+#v41-ficha .tr b{color:#fff;font-size:13px;line-height:1.35}
+#v41-ficha dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:rgba(255,255,255,.06);margin:0 18px 16px;border:1px solid rgba(255,255,255,.06)}
+#v41-ficha dl>div{background:rgba(10,14,22,.99);padding:8px 10px}
+#v41-ficha dl>div.full{grid-column:1/-1}
+#v41-ficha dt{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#94a3b8}
+#v41-ficha dd{margin:2px 0 0;color:#e2e8f0;font-size:13px;font-weight:600;word-break:break-word}
+@media (max-width:640px){#v41-ficha .tr{grid-template-columns:1fr}#v41-ficha .tr .ar{min-width:0;flex-direction:row;gap:8px}#v41-ficha dl{grid-template-columns:1fr}}`;
+      document.head.appendChild(s);
+    }
+    // Color del dispositivo como en el Excel de consola
+    const devCol = t => {
+      t = String(t || '').toUpperCase();
+      const g = /GPS|HUNTER|AMI|360/.test(t), d = /DETEK/.test(t), l = /LOJACK|VLU/.test(t);
+      if (g && d) return ['#4f81bd', '#fff'];
+      if (g && l) return ['#f8cbad', '#1f2937'];
+      if (/AMI/.test(t)) return ['#e040fb', '#fff'];
+      if (l) return ['#e67e22', '#fff'];
+      if (d) return ['#7c3aed', '#fff'];
+      if (g) return ['#00b0f0', '#06202b'];
+      return ['#475569', '#fff'];
+    };
+    const devTxt = r => r.devRaw || r.cls || '-';
+    const devChip = r => { const [b, c] = devCol(devTxt(r)); return `<span class="v41-dv" style="background:${b};color:${c}">${esc(devTxt(r))}</span>`; };
+    const stTxt = r => r.recovered ? 'RECUPERADO' : (r.status && !/^NO$/.test(r.status) ? r.status : 'NO RECUPERADO');
+    const stChip = r => `<span class="v41-st" style="background:${r.recovered ? '#16a34a' : '#dc2626'};color:#fff">${esc(stTxt(r))}</span>`;
+    const fecha = r => r.date ? fmt(new Date(Date.UTC(r.date.getFullYear(), r.date.getMonth(), r.date.getDate()))) : '-';
+    const lrob = r => r.lrob || r.zone || '', lrecT = r => r.lrecTxt || r.lrec || '';
+    const tiempo = r => r.recovered ? (r.trecTxt || '-') : (r.daysOpen != null ? r.daysOpen + ' días abierto' : '-');
+    const sorted = rows.slice().sort((a, b) => (b.date || 0) - (a.date || 0) || (b.op || 0) - (a.op || 0));
+    const rec = sorted.filter(r => r.recovered), op = sorted.filter(r => !r.recovered);
+    let cur = [];
     const o = document.createElement('div');
     o.id = 'v32-rl'; o.className = 'fixed inset-0 bg-black/75 flex items-center justify-center p-4'; o.style.zIndex = '10050';
-    const sorted = rows.slice().sort((a, b) => (b.date || 0) - (a.date || 0));
-    const rec = sorted.filter(r => r.recovered), op = sorted.filter(r => !r.recovered);
+    const COLS = ['#', 'N° Op.', 'Fecha', 'Hora denuncia', 'Placa', 'Tipo', 'Marca', 'Modelo', 'Dispositivo', 'Modalidad de robo', 'Lugar de robo', 'Lugar de recupero', 'Tiempo de recupero', 'Status de recupero', 'Dif. hora robo y denuncia', 'Aseguradora', 'Taxi', 'Estado del dispositivo', 'VLU', 'Reconfirmado', 'Observación'].concat(dev ? ['Propietario'] : []);
     const paint = () => {
       const base = st.tab === 'rec' ? rec : st.tab === 'open' ? op : sorted;
       const q = (st.q || '').toUpperCase().trim();
-      const L = q ? base.filter(r => (r.h || '').includes(q)) : base;
+      cur = q ? base.filter(r => (r.h || '').includes(q)) : base;
       o.querySelector('[data-tabs]').innerHTML = [['all', 'Todos', sorted.length], ['rec', 'Recuperados', rec.length], ['open', 'No recuperados', op.length]].map(([id, t, n]) => `<button data-t="${id}" class="${st.tab === id ? 'on' : ''}">${t} (${n})</button>`).join('');
-      o.querySelector('tbody').innerHTML = L.map((r, i) => `<tr><td>${i + 1}</td><td>${r.date ? fmt(new Date(Date.UTC(r.date.getFullYear(), r.date.getMonth(), r.date.getDate()))) : '-'}</td><td>${esc(r.horaTxt || '')}</td><td><b>${esc(r.plate || '-')}</b></td><td>${esc(r.zone || '-')}</td><td>${esc([r.brand, r.model].filter(Boolean).join(' ') || '-')}</td><td>${esc(r.cls || '-')}</td><td>${esc(r.mod || '-')}</td>
-        <td class="st" style="color:${r.recovered ? '#4ade80' : '#fbbf24'}">${r.recovered ? 'RECUPERADO' : 'NO RECUPERADO'}</td><td>${r.recovered ? esc(r.trecTxt || '-') : (r.daysOpen != null ? r.daysOpen + ' días abierto' : '-')}</td>${dev ? `<td>${esc(r.owner || '')}</td>` : ''}</tr>`).join('')
-        || `<tr><td colspan="${dev ? 11 : 10}" style="padding:14px;color:#64748b">Sin casos en esta pestaña.</td></tr>`;
+      o.querySelector('tbody').innerHTML = cur.map((r, i) => `<tr data-i="${i}"><td class="sk">${i + 1}</td><td>${esc(r.op || '-')}</td><td>${fecha(r)}</td><td>${esc(r.horaTxt || '-')}</td><td><b>${esc(r.plate || '-')}</b></td><td>${esc(r.type || '-')}</td><td>${esc(r.brand || '-')}</td><td>${esc(r.model || '-')}</td>
+        <td>${devChip(r)}</td><td>${esc(r.mod || '-')}</td><td class="wrap">${esc(lrob(r) || '-')}</td><td class="wrap">${esc(lrecT(r) || '-')}</td><td>${esc(tiempo(r))}</td><td>${stChip(r)}</td>
+        <td>${esc(r.diffTxt || '-')}</td><td>${esc(r.ins || '-')}</td><td>${esc(r.taxiRaw || '-')}</td><td class="wrap">${esc(r.devst || '-')}</td><td>${esc(r.vlu || '-')}</td><td>${esc(r.reconfRaw || '-')}</td><td class="obs">${esc(r.obs || '-')}</td>${dev ? `<td>${esc(r.owner || '')}</td>` : ''}</tr>`).join('')
+        || `<tr><td colspan="${COLS.length}" style="padding:14px;color:#64748b">Sin casos en esta pestaña.</td></tr>`;
     };
-    o.innerHTML = `<div class="panel w-full max-w-5xl max-h-[88vh] flex flex-col fade">
+    const ficha = r => {
+      const f = document.createElement('div'); f.id = 'v41-ficha';
+      const it = (k, v, full) => `<div${full ? ' class="full"' : ''}><dt>${k}</dt><dd>${v}</dd></div>`;
+      const tx = v => esc(v == null || v === '' ? '-' : String(v));
+      f.innerHTML = `<div class="fx"><div class="px-5 py-3 border-b border-white/10 flex items-center justify-between gap-2">
+        <div><h3 class="text-sm font-bold text-white">${tx(r.plate)} · ${tx([r.brand, r.model].filter(Boolean).join(' '))}</h3>
+        <p class="text-[11px] text-slate-400">N° Op. ${tx(r.op)} · ${fecha(r)} ${esc(r.horaTxt || '')} · ${devChip(r)} ${stChip(r)}</p></div>
+        <button data-fx style="all:unset;cursor:pointer;padding:4px 8px;color:#94a3b8">✕</button></div>
+        <div class="tr"><div class="p" style="border-color:rgba(239,68,68,.45)"><small>Dónde fue robado</small><b>${tx(lrob(r))}</b><div class="v41-hint" style="margin-top:4px">${fecha(r)} · denuncia ${esc(r.horaTxt || '-')}${r.diffTxt ? ' · demora ' + esc(r.diffTxt) : ''}</div></div>
+          <div class="ar"><i class="fa-solid fa-arrow-right-long" style="font-size:20px;margin:4px 0"></i>${r.recovered ? (r.trecTxt ? 'en ' + esc(r.trecTxt) : 'recuperado') : (r.daysOpen != null ? r.daysOpen + ' días sin recuperar' : 'sin recuperar')}</div>
+          <div class="p" style="border-color:${r.recovered ? 'rgba(34,197,94,.45)' : 'rgba(251,191,36,.45)'}"><small>Dónde fue recuperado</small><b>${lrecT(r) ? esc(lrecT(r)) : (r.recovered ? 'Sin dato en el Excel' : 'Aún no recuperado')}</b></div></div>
+        <dl>${it('Dispositivo', devChip(r))}${it('Status de recupero', stChip(r))}${it('Tipo de vehículo', tx(r.type))}${it('Marca / Modelo', tx([r.brand, r.model].filter(Boolean).join(' ')))}
+        ${it('Modalidad de robo', tx(r.mod))}${it('Aseguradora', tx(r.ins))}${it('Hora de denuncia a Hunter', tx(r.horaTxt))}${it('Diferencia hora de robo y denuncia', tx(r.diffTxt))}
+        ${it('Tiempo de recupero', tx(r.recovered ? r.trecTxt : (r.daysOpen != null ? r.daysOpen + ' días abierto' : '')))}${it('Taxi', tx(r.taxiRaw))}
+        ${it('Estado del dispositivo', tx(r.devst))}${it('VLU', tx(r.vlu))}${it('Reconfirmado', tx(r.reconfRaw))}${it('Distrito / zona (análisis)', tx(r.zone))}
+        ${dev ? it('Propietario', tx(r.owner), true) : ''}${it('Observación', tx(r.obs), true)}${it('Archivo de origen', tx(r.fuente), true)}</dl></div>`;
+      f.addEventListener('click', e => { if (e.target === f || e.target.closest('[data-fx]')) f.remove(); });
+      document.body.appendChild(f);
+    };
+    o.innerHTML = `<div class="panel v41-box max-h-[90vh] flex flex-col fade">
       <div class="px-5 py-3 border-b border-white/10 flex items-center justify-between gap-2"><div><h3 class="text-sm font-bold text-white">${esc(lbl)} · ${esc(scope)}</h3>
-        <p class="text-[11px] text-slate-400">${sorted.length} casos con los filtros actuales · ${rec.length} recuperados · ${op.length} no recuperados</p></div>
+        <p class="text-[11px] text-slate-400">${sorted.length} casos con los filtros actuales · ${rec.length} recuperados · ${op.length} no recuperados <span class="v41-hint">· clic en una fila para ver la ficha completa</span></p></div>
         <button data-x class="text-slate-400 hover:text-white cursor-pointer" style="all:unset;cursor:pointer;padding:4px 8px">✕</button></div>
       <div class="px-5 pt-3 flex flex-wrap gap-2 items-center justify-between"><div class="v32-tabs" data-tabs></div>
-        <div class="flex gap-2"><input data-q placeholder="Buscar placa, zona, marca…" class="px-3 py-1.5 text-xs bg-black/40 border border-white/10 text-white outline-none" style="min-width:200px">
+        <div class="flex gap-2"><input data-q placeholder="Buscar placa, lugar, dispositivo, marca…" class="px-3 py-1.5 text-xs bg-black/40 border border-white/10 text-white outline-none" style="min-width:230px">
         <button class="v21-btn" data-xls><i class="fa-solid fa-file-excel"></i>Excel</button></div></div>
-      <div class="flex-1 overflow-auto scroll px-5 py-3"><table><thead><tr><th>#</th><th>Fecha</th><th>Hora</th><th>Placa</th><th>Zona</th><th>Vehículo</th><th>Tecnología</th><th>Modalidad</th><th>Estado</th><th>Tiempo recupero</th>${dev ? '<th>Propietario</th>' : ''}</tr></thead><tbody></tbody></table></div></div>`;
+      <div class="flex-1 overflow-auto scroll px-5 py-3"><table><thead><tr>${COLS.map((c, i) => `<th${i ? '' : ' class="sk"'}>${c}</th>`).join('')}</tr></thead><tbody></tbody></table></div></div>`;
+    const close = () => { o.remove(); const f = $('v41-ficha'); if (f) f.remove(); document.removeEventListener('keydown', esc1); };
+    function esc1(e) { if (e.key !== 'Escape') return; const f = $('v41-ficha'); if (f) f.remove(); else close(); }
     o.addEventListener('click', e => {
-      if (e.target === o || e.target.closest('[data-x]')) { o.remove(); return; }
+      if (e.target === o || e.target.closest('[data-x]')) { close(); return; }
       const t = e.target.closest('[data-t]'); if (t) { st.tab = t.dataset.t; paint(); return; }
+      const tr = e.target.closest('tbody tr[data-i]'); if (tr) { const r = cur[+tr.dataset.i]; if (r) ficha(r); return; }
       if (e.target.closest('[data-xls]')) {
         if (typeof XLSX === 'undefined') return;
-        const base = st.tab === 'rec' ? rec : st.tab === 'open' ? op : sorted;
-        const aoa = [['Fecha', 'Hora', 'Placa', 'Zona', 'Marca', 'Modelo', 'Tecnología', 'Modalidad', 'Estado', 'Tiempo recupero / días abierto'].concat(dev ? ['Propietario'] : [])]
-          .concat(base.map(r => [r.date ? r.date.toISOString().slice(0, 10) : '', r.horaTxt || '', r.plate, r.zone, r.brand, r.model, r.cls, r.mod, r.recovered ? 'RECUPERADO' : 'NO RECUPERADO', r.recovered ? (r.trecTxt || '') : (r.daysOpen != null ? r.daysOpen + ' días' : '')].concat(dev ? [r.owner || ''] : [])));
-        const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'Casos');
+        const aoa = [COLS.slice(1)].concat(cur.map(r => [r.op || '', r.date ? fecha(r) : '', r.horaTxt || '', r.plate || '', r.type || '', r.brand || '', r.model || '', devTxt(r), r.mod || '', lrob(r), lrecT(r), tiempo(r), stTxt(r), r.diffTxt || '', r.ins || '', r.taxiRaw || '', r.devst || '', r.vlu || '', r.reconfRaw || '', r.obs || ''].concat(dev ? [r.owner || ''] : [])));
+        const ws = XLSX.utils.aoa_to_sheet(aoa);
+        ws['!cols'] = COLS.slice(1).map(c => ({ wch: /Lugar|Observ|Estado|Propiet/.test(c) ? 34 : /Modalidad|Dispositivo|Status|Dif/.test(c) ? 20 : 12 }));
+        const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Casos');
         XLSX.writeFile(wb, `Recuperos_${String(scope).replace(/[^\w]+/g, '_')}_${st.tab}.xlsx`);
       }
     });
     o.querySelector('[data-q]').addEventListener('input', e => { st.q = e.target.value; paint(); });
-    document.addEventListener('keydown', function esc1(e) { if (e.key === 'Escape') { o.remove(); document.removeEventListener('keydown', esc1); } });
+    document.addEventListener('keydown', esc1);
     document.body.appendChild(o);
     paint();
   }
@@ -13440,7 +13515,7 @@ try {
         tablas: [
           T('Excels subidos en el periodo', [['Fecha', 'creado', 'd', 11], ['Archivo', 'archivo', 's', 30], ['Origen', 'origen', 's', 10], ['Casos', 'casos', 'n', 8], ['Nuevos', 'nuevos', 'n', 8], ['Cambios de estado', 'cambios_estado', 'n', 14], ['Recuperados', 'recuperados', 'n', 11]], CP, { vacio: 'No se subieron Excels en el periodo.' }),
           T('Resumen por zona (periodo)', [['Zona', 'k', 's', 24], ['Robos', 'n', 'n', 8], ['Recuperados', 'r', 'n', 11], ['% recupero', 'p', 'p', 11], ['En proceso', 'o', 'n', 10]], zon.map(([k, n]) => { const rr = W.filter(x => (x.zone || 'SIN ZONA') === k && x.recovered).length; return { k, n, r: rr, p: pc(rr, n, 1), o: n - rr }; })),
-          T('Casos del periodo (sin placa ni propietario)', [['Fecha', '_d', 'd', 11], ['Zona', 'zone', 's', 18], ['Vehículo', 'veh', 's', 20], ['Tecnología', 'cls', 's', 11], ['Modalidad', 'mod', 's', 16], ['Estado', 'es', 't', 14], ['Lugar de recupero', 'lrec', 's', 22]], W.slice().sort((x, y) => y._d.localeCompare(x._d)).map(x => ({ ...x, veh: [x.brand, x.model].filter(Boolean).join(' '), es: { t: x.recovered ? 'Recuperado' : 'En proceso', c: x.recovered ? 'ok' : 'bad' } })), { vacio: 'Sin casos en el periodo.' })
+          T('Casos del periodo (sin placa ni propietario)', [['Fecha', '_d', 'd', 11], ['Lugar de robo', 'lrob2', 's', 22], ['Vehículo', 'veh', 's', 18], ['Dispositivo', 'dev2', 's', 14], ['Modalidad', 'mod', 's', 15], ['Estado', 'es', 't', 12], ['Tiempo de recupero', 'trecTxt', 's', 13], ['Lugar de recupero', 'lrec2', 's', 22]], W.slice().sort((x, y) => y._d.localeCompare(x._d)).map(x => ({ ...x, lrec2: x.lrecTxt || x.lrec, lrob2: x.lrob || x.zone, dev2: x.devRaw || x.cls, veh: [x.brand, x.model].filter(Boolean).join(' '), es: { t: x.recovered ? 'Recuperado' : 'En proceso', c: x.recovered ? 'ok' : 'bad' } })), { vacio: 'Sin casos en el periodo.' })
         ] };
     }
   };
