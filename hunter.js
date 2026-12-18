@@ -12279,11 +12279,19 @@ try {
   /* decisiones de la evaluación v42 (las del simulador anterior se ignoran y vuelve a la sugerencia) */
   const DEC = {
     SUGERIDO: 'Aceptar el aumento sugerido', MENOR: 'Ofrecer su menor aumento', ESPERAR: 'Esperar a la fecha que le toca',
-    NO_AUMENTAR: 'No aumentar por ahora', REUNION: 'Llevar a la reunión (tema estratégico)', OTRO: 'Otro monto (ver comentario)'
+    NO_AUMENTAR: 'No aumentar por ahora', REUNION: 'Llevar a la reunión (tema estratégico)', AJUSTE: 'Aumento ajustado por mí', OTRO: 'Otro monto (ver comentario)'
   };
   const APR = ['PENDIENTE', 'APROBADO', 'OBSERVADO', 'RECHAZADO'];
   const TOCA = { YA: { t: 'Ya le toca', c: '#22c55e' }, PRONTO: { t: 'Está por tocarle', c: '#f59e0b' }, NO: { t: 'Aún no le toca', c: '#38bdf8' }, SIN: { t: 'Sin historial suficiente', c: '#94a3b8' } };
-  const SIM = { rows: [], saved: new Map(), local: false, filtro: 'sol', open: new Set() };
+  const SIM = { rows: [], saved: new Map(), local: false, filtro: 'sol', open: new Set(), orden: (() => { try { return localStorage.getItem('mdz_v42_eval_orden') || 'n'; } catch (e) { return 'n'; } })() };
+  const aumF = x => x.aj ? x.aum : x.sug;
+  const ORD = {
+    n: (a, b) => (Number(a.r._n) || 0) - (Number(b.r._n) || 0),
+    precio_desc: (a, b) => b.actual - a.actual, precio_asc: (a, b) => a.actual - b.actual,
+    aum_desc: (a, b) => aumF(b) - aumF(a), aum_asc: (a, b) => aumF(a) - aumF(b),
+    nuevo_desc: (a, b) => (b.actual + aumF(b)) - (a.actual + aumF(a))
+  };
+  const ORDT = { n: 'N° del directorio', precio_desc: 'Pago actual: mayor a menor', precio_asc: 'Pago actual: menor a mayor', aum_desc: 'Aumento: mayor a menor', aum_asc: 'Aumento: menor a mayor', nuevo_desc: 'Nuevo pago: mayor a menor' };
   const cfg = () => { let c = {}; try { c = JSON.parse(localStorage.getItem(CFK) || '{}'); } catch (e) {} return Object.assign({ redondeo: 1 }, c); };
 
   /* ---------- 1) leer la línea de incrementos del propietario ---------- */
@@ -12348,24 +12356,26 @@ try {
     const dec = v42 ? sv.decision : pd;
     const fin = v42 && sv.monto_final != null ? Number(sv.monto_final) : pm;
     return { r, l, actual, niv, antig, totalSub, prom: n2(prom), menor: n2(menor), mayor: n2(mayor), intervalo, sug: sugR, nuevo: n2(actual + sugR), proxima, desdeUlt, toca, sinHist, pd, pm, dec, fin,
-      texTiempo, texTec, texInc, lectura, notaSol, com: sv.comentario || '', apr: sv.aprobacion || 'PENDIENTE', hasSv: !!v42 };
+      texTiempo, texTec, texInc, lectura, notaSol, com: sv.comentario || '', apr: sv.aprobacion || 'PENDIENTE', hasSv: !!v42,
+      aum: n2(fin - actual), aj: !!v42 && Math.abs(fin - pm) > 0.005 };
   }
 
   /* ---------- dibujo de la línea de aumentos (SVG) ---------- */
   function grafico(x, W = 330, Hh = 120, print = false) {
     const H = x.l.H; if (!H.length) return '<div class="s42-nog">Sin historial de pagos</div>';
+    const AUM = x.aj ? x.aum : x.sug, NUEVO = n2(x.actual + AUM);
     const fin = x.proxima && x.toca !== 'SIN' ? (x.proxima > hoy() ? x.proxima : hoy()) : hoy();
     const pts = H.map(h => ({ t: new Date(h.desde).getTime(), v: Number(h.monto) }));
     const tEnd = new Date(fin).getTime() + 200 * 864e5, tMin = pts[0].t, tMax = Math.max(tEnd, tMin + 365 * 864e5);
-    const vMin = Math.min(...pts.map(p => p.v)) * 0.94, vMax = Math.max(x.nuevo, ...pts.map(p => p.v)) * 1.04;
+    const vMin = Math.min(NUEVO, ...pts.map(p => p.v)) * 0.94, vMax = Math.max(NUEVO, ...pts.map(p => p.v)) * 1.04;
     const pl = 8, pr = 8, pt = 16, pb = 18;
     const X = t => pl + (t - tMin) / (tMax - tMin) * (W - pl - pr), Y = v => pt + (1 - (v - vMin) / (vMax - vMin || 1)) * (Hh - pt - pb);
-    const col = print ? '#1d4ed8' : '#38bdf8', txt = print ? '#333' : '#cbd5e1', mut = print ? '#888' : '#64748b', grn = print ? '#15803d' : '#4ade80';
+    const col = print ? '#1d4ed8' : '#38bdf8', txt = print ? '#333' : '#cbd5e1', mut = print ? '#888' : '#64748b', grn = x.aj ? (print ? '#7e22ce' : '#c084fc') : (print ? '#15803d' : '#4ade80');
     let d = `M${X(pts[0].t).toFixed(1)},${Y(pts[0].v).toFixed(1)}`;
     pts.forEach((p, i) => { if (i) d += ` H${X(p.t).toFixed(1)} V${Y(p.v).toFixed(1)}`; });
     const tNow = new Date(hoy()).getTime(); d += ` H${X(tNow).toFixed(1)}`;
     const tN = new Date(fin).getTime();
-    const proj = `M${X(tNow).toFixed(1)},${Y(pts[pts.length - 1].v).toFixed(1)} H${X(tN).toFixed(1)} V${Y(x.nuevo).toFixed(1)} H${(W - pr).toFixed(1)}`;
+    const proj = `M${X(tNow).toFixed(1)},${Y(pts[pts.length - 1].v).toFixed(1)} H${X(tN).toFixed(1)} V${Y(NUEVO).toFixed(1)} H${(W - pr).toFixed(1)}`;
     const labs = pts.map((p, i) => { const prev = i ? pts[i - 1].v : null, dd = prev == null ? null : p.v - prev; return `<circle cx="${X(p.t).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="2.6" fill="${col}"/>` + (dd == null ? `<text x="${X(p.t).toFixed(1)}" y="${(Y(p.v) - 5).toFixed(1)}" fill="${txt}" font-size="9" text-anchor="start">${s0(p.v)}</text>` : Math.abs(dd) >= 0.01 ? `<text x="${X(p.t).toFixed(1)}" y="${(Y(p.v) - 5).toFixed(1)}" fill="${dd > 0 ? txt : '#f87171'}" font-size="9" text-anchor="middle">${dd > 0 ? '+' : '−'}${s0(Math.abs(dd)).replace(/[.,]00$/, '')}</text>` : ''); }).join('');
     const yrsL = []; for (let y = new Date(tMin).getUTCFullYear() + 1; y <= new Date(tMax).getUTCFullYear(); y++) { const t = Date.UTC(y, 0, 1); if (t > tMin && t < tMax) yrsL.push(t); }
     const step = Math.max(1, Math.ceil(yrsL.length / 7));
@@ -12374,7 +12384,7 @@ try {
       <line x1="${X(tNow).toFixed(1)}" x2="${X(tNow).toFixed(1)}" y1="${pt - 6}" y2="${Hh - pb}" stroke="${mut}" stroke-dasharray="2 2"/><text x="${(X(tNow) - 3).toFixed(1)}" y="${pt - 8}" fill="${mut}" font-size="8" text-anchor="end">hoy</text>
       <path d="${d}" fill="none" stroke="${col}" stroke-width="2"/>${labs}
       <path d="${proj}" fill="none" stroke="${grn}" stroke-width="2" stroke-dasharray="4 3"/>
-      <text x="${(W - pr).toFixed(1)}" y="${(Y(x.nuevo) - 5).toFixed(1)}" fill="${grn}" font-size="9.5" font-weight="700" text-anchor="end">+${s0(x.sug).replace(/[.,]00$/, '')} → ${s0(x.nuevo)}</text></svg>`;
+      <text x="${(W - pr).toFixed(1)}" y="${(Y(NUEVO) - 5).toFixed(1)}" fill="${grn}" font-size="9.5" font-weight="700" text-anchor="end">${x.aj ? 'tu aumento ' : ''}${AUM >= 0 ? '+' : '−'}${s0(Math.abs(AUM)).replace(/[.,]00$/, '')} → ${s0(NUEVO)}</text></svg>`;
   }
 
   /* ---------- guardar ---------- */
@@ -12421,6 +12431,8 @@ try {
 .s42-chip { all:unset; cursor:pointer; font-size:11.5px; font-weight:700; color:#cbd5e1; padding:5px 11px; border:1px solid rgba(255,255,255,.15); border-radius:999px; }
 .s42-chip.on { background:var(--accent,#38bdf8); color:#04111f; border-color:transparent; }
 .s42-bar input { padding:6px 10px; background:rgba(0,0,0,.35); border:1px solid rgba(255,255,255,.15); color:#fff; font-size:12px; min-width:180px; }
+.s42-ord { display:inline-flex; align-items:center; gap:6px; font-size:11.5px; color:#94a3b8; font-weight:700; }
+.s42-ord select { padding:6px 9px; background:rgba(0,0,0,.35); border:1px solid rgba(255,255,255,.15); color:#fff; font-size:12px; }
 .s42-list { display:flex; flex-direction:column; gap:10px; }
 .s42-r { border:1px solid rgba(255,255,255,.1); border-left:4px solid var(--tc); background:rgba(255,255,255,.03); }
 .s42-r.flash { outline:2px solid var(--accent,#38bdf8); }
@@ -12450,6 +12462,17 @@ try {
 .s42-f .full { grid-column:1 / -1; }
 .s42-f input, .s42-f select, .s42-f textarea { padding:7px 9px; background:rgba(0,0,0,.35); border:1px solid rgba(255,255,255,.15); color:#fff; font-size:12.5px; font-family:inherit; }
 .s42-rng { font-size:11px; color:#94a3b8; }
+.s42-r.aj { --tc:#c084fc !important; background:rgba(192,132,252,.06); }
+.s42-big .aj { color:#d8b4fe; } .s42-big .v.aj { color:#c084fc; }
+.s42-big .tach { text-decoration:line-through; color:#94a3b8; }
+.s42-ajt { display:inline-block; margin-top:5px; font-size:10.5px; font-weight:800; color:#1e0b36; background:#c084fc; padding:1px 8px; border-radius:999px; }
+.s42-edit { display:inline-flex; align-items:center; gap:6px; margin-top:6px; font-size:11px; color:#cbd5e1; }
+.s42-edit input { width:78px; padding:4px 7px; text-align:right; background:rgba(0,0,0,.4); border:1px solid rgba(192,132,252,.55); color:#fff; font-size:13px; font-weight:700; }
+.s42-edit input:focus { outline:2px solid #c084fc; }
+.s42-com { grid-column:1 / -1; margin-top:2px; padding:9px 12px; background:rgba(250,204,21,.10); border:1px solid rgba(250,204,21,.45); border-left:4px solid #facc15; color:#fef9c3; font-size:12.5px; line-height:1.45; }
+.s42-com b { display:block; font-size:10px; letter-spacing:.06em; text-transform:uppercase; color:#facc15; margin-bottom:2px; }
+.s42-comf textarea { border:1px solid rgba(250,204,21,.6) !important; background:rgba(250,204,21,.07) !important; font-size:13px !important; }
+.s42-comf { color:#facc15 !important; }
 .s42-more { font-size:11px; color:#7dd3fc; }
 .s42-body > *, .s42-top > *, .s42-why, .s42-c > div { min-width:0; }
 .s42-f { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
@@ -12464,7 +12487,7 @@ try {
   if (!M) { M = document.createElement('div'); M.id = 'sim-modal'; M.className = 'hidden'; M.setAttribute('role', 'dialog'); M.setAttribute('aria-modal', 'true'); M.innerHTML = '<div class="panel"></div>'; document.body.appendChild(M); }
   const P = M.querySelector('.panel');
   function cur() { const c = cfg(), L = SIM.rows.map(linea), ref = referencia(L); SIM.ref = ref; return SIM.rows.map((r, i) => calc(r, L[i], ref, c)); }
-  const vis = X => X.filter(x => SIM.filtro === 'all' || (SIM.filtro === 'sol' ? x.r.solicitud : SIM.filtro === 'SIN' ? x.sinHist : x.toca === SIM.filtro && !x.sinHist)).filter(x => !SIM.q || String(x.r.punto || '').toUpperCase().includes(SIM.q.toUpperCase()));
+  const vis = X => X.filter(x => SIM.filtro === 'all' || (SIM.filtro === 'sol' ? x.r.solicitud : SIM.filtro === 'AJ' ? x.aj : SIM.filtro === 'SIN' ? x.sinHist : x.toca === SIM.filtro && !x.sinHist)).filter(x => !SIM.q || String(x.r.punto || '').toUpperCase().includes(SIM.q.toUpperCase())).sort(ORD[SIM.orden] || ORD.n);
   function draw() {
     const X = cur(), V = vis(X);
     const dS = V.reduce((a, x) => a + (x.toca === 'SIN' ? 0 : x.sug), 0), dF = V.reduce((a, x) => a + (x.fin - x.actual), 0);
@@ -12484,8 +12507,9 @@ try {
         <div><b>${soles(dF)}</b><span>al mes con tus decisiones de hoy (${soles(dF * 12)} al año)</span></div>
       </div>
       <div class="s42-bar">
-        ${[['sol', `Piden aumento (${X.filter(x => x.r.solicitud).length})`], ['YA', `Ya les toca (${cnt('YA')})`], ['PRONTO', `Está por tocarles (${cnt('PRONTO')})`], ['NO', `Aún no (${cnt('NO')})`], ['SIN', `Sin historial (${cnt('SIN')})`], ['all', `Todos (${X.length})`]].map(([k, t]) => `<button class="s42-chip ${SIM.filtro === k ? 'on' : ''}" data-fl="${k}">${t}</button>`).join('')}
+        ${[['sol', `Piden aumento (${X.filter(x => x.r.solicitud).length})`], ['YA', `Ya les toca (${cnt('YA')})`], ['PRONTO', `Está por tocarles (${cnt('PRONTO')})`], ['NO', `Aún no (${cnt('NO')})`], ['SIN', `Sin historial (${cnt('SIN')})`], ['AJ', `✎ Ajustados por ti (${X.filter(x => x.aj).length})`], ['all', `Todos (${X.length})`]].map(([k, t]) => `<button class="s42-chip ${SIM.filtro === k ? 'on' : ''}" data-fl="${k}">${t}</button>`).join('')}
         <input type="search" data-s="q" placeholder="Buscar punto…" value="${esc(SIM.q || '')}">
+        <label class="s42-ord">Ordenar<select data-s="orden">${Object.keys(ORDT).map(k => `<option value="${k}" ${k === SIM.orden ? 'selected' : ''}>${ORDT[k]}</option>`).join('')}</select></label>
       </div>
       <div class="s42-list">${V.map(row).join('') || '<p class="s42-mut">No hay puntos con ese filtro.</p>'}</div>`;
     const qi = P.querySelector('[data-s="q"]'); if (qi && SIM.focusQ) { qi.focus(); qi.setSelectionRange(qi.value.length, qi.value.length); }
@@ -12493,15 +12517,18 @@ try {
   function row(x) {
     const r = x.r, tc = TOCA[x.toca].c, open = SIM.open.has(String(r.id)), dif = x.fin - x.actual;
     const tl = x.l.H.map((h, i, H) => { const d = i ? n2(h.monto - H[i - 1].monto) : null; return `<span class="${d > 0 ? 'up' : d < 0 ? 'dn' : ''}">${fmes(h.desde)}: <b>${s0(h.monto)}</b>${d ? ` (${d > 0 ? '+' : '−'}${s0(Math.abs(d))})` : i ? ' (igual)' : ' (inicio)'}${h.dudoso ? ' ⚠' : ''}</span>`; }).join('');
-    return `<article class="s42-r ${open ? 'open' : ''}" id="sim-r-${r.id}" data-id="${r.id}" style="--tc:${tc}">
+    return `<article class="s42-r ${open ? 'open' : ''} ${x.aj ? 'aj' : ''}" id="sim-r-${r.id}" data-id="${r.id}" style="--tc:${tc}">
       <div class="s42-top" data-tg="${r.id}">
         <div><h4>${esc(r.punto)}</h4><p class="s42-mut">N° ${r._n || ''}${r._zona ? ' · ' + esc(r._zona) : ''} · ${x.niv} tecnología${x.niv > 1 ? 's' : ''} · paga ${soles(x.actual)}</p>
-          <span class="s42-toca">${TOCA[x.toca].t}${x.toca === 'NO' || x.toca === 'PRONTO' ? ' · ' + fmes(x.proxima) : ''}</span>
+          ${x.aj ? '<span class="s42-ajt">✎ Ajustado por ti</span> ' : ''}<span class="s42-toca" style="--tc:${tc}">${TOCA[x.toca].t}${x.toca === 'NO' || x.toca === 'PRONTO' ? ' · ' + fmes(x.proxima) : ''}</span>
           ${r.solicitud ? `<p class="s42-sol">⚑ ${esc(r.solicitud)}</p>` : ''}</div>
         <div>${grafico(x)}</div>
-        <div class="s42-big"><div class="k">Siguiente aumento estimado</div><div class="v">+ S/ ${s0(x.sug)}</div><div class="s">nuevo pago ${soles(x.nuevo)}</div>
+        <div class="s42-big">${x.aj ? `<div class="k aj">Tu aumento · no coincide con la estimación</div><div class="v aj">${x.aum >= 0 ? '+' : '−'} S/ ${s0(Math.abs(x.aum))}</div><div class="s">nuevo pago ${soles(x.fin)} · <span class="tach">estimado +${s0(x.sug)}</span></div>`
+          : `<div class="k">Siguiente aumento estimado</div><div class="v">+ S/ ${s0(x.sug)}</div><div class="s">nuevo pago ${soles(x.nuevo)}</div>`}
+          <label class="s42-edit">Cambiar aumento S/ <input data-f="aumento" inputmode="decimal" value="${n2(x.aj ? x.aum : x.sug)}" aria-label="Cambiar el aumento de ${esc(r.punto)}"></label>
           <div class="s42-rng">${x.sinHist ? 'referencia general' : `ya aceptó entre ${s0(x.menor)} y ${s0(x.mayor)}`}</div>
           <div class="s42-more">${open ? 'Ocultar detalle ▲' : 'Ver por qué y decidir ▼'}</div></div>
+        ${x.com ? `<div class="s42-com"><b>Tu comentario</b>${esc(x.com)}</div>` : ''}
       </div>
       <div class="s42-body">
         <div class="s42-why">
@@ -12513,10 +12540,11 @@ try {
         </div>
         <div class="s42-f">
           <label class="full">Tu decisión<select data-f="decision">${Object.keys(DEC).map(k => `<option value="${k}" ${k === x.dec ? 'selected' : ''}>${esc(DEC[k])}</option>`).join('')}</select></label>
+          <label>Aumento mensual (S/)<input data-f="aumento" inputmode="decimal" value="${n2(x.aum)}"></label>
           <label>Pago mensual final (S/)<input data-f="monto_final" inputmode="decimal" value="${n2(x.fin)}"></label>
-          <label>Aprobación<select data-f="aprobacion">${APR.map(a => `<option value="${a}" ${a === x.apr ? 'selected' : ''}>${a.charAt(0) + a.slice(1).toLowerCase()}</option>`).join('')}</select></label>
+          <label class="full">Aprobación<select data-f="aprobacion">${APR.map(a => `<option value="${a}" ${a === x.apr ? 'selected' : ''}>${a.charAt(0) + a.slice(1).toLowerCase()}</option>`).join('')}</select></label>
           <p class="full s42-mut">Sugerencia del sistema: <b style="color:#fff">${esc(DEC[x.pd])}</b> → ${soles(x.pm)}. Con tu decisión el pago sube <b style="color:${dif > 0 ? '#fca5a5' : '#86efac'}">${mas(dif)}</b> al mes (${mas(dif * 12)} al año).</p>
-          <label class="full">Comentario<textarea data-f="comentario" rows="3" maxlength="500" placeholder="Por qué decides esto">${esc(x.com)}</textarea></label>
+          <label class="full s42-comf">Tu comentario (sale resaltado en el PDF)<textarea data-f="comentario" rows="3" maxlength="500" placeholder="Por qué decides esto">${esc(x.com)}</textarea></label>
           ${x.hasSv ? `<div class="full"><button class="v21-mini" data-s="reset" data-id="${r.id}">Volver a la sugerencia</button></div>` : ''}
         </div>
       </div></article>`;
@@ -12524,6 +12552,7 @@ try {
   function redraw() { const y = P.scrollTop; draw(); P.scrollTop = y; }
   P.addEventListener('input', e => { if (e.target.dataset.s === 'q') { SIM.q = e.target.value; SIM.focusQ = true; redraw(); SIM.focusQ = false; } });
   P.addEventListener('change', async e => {
+    if (e.target.dataset.s === 'orden') { SIM.orden = e.target.value; try { localStorage.setItem('mdz_v42_eval_orden', SIM.orden); } catch (er) {} redraw(); return; }
     const t = e.target, f = t.dataset.f, a = t.closest('.s42-r'); if (!f || !a) return;
     const id = a.dataset.id, x = cur().find(z => String(z.r.id) === String(id)); if (!x) return;
     const patch = {};
@@ -12531,13 +12560,13 @@ try {
       patch.decision = t.value;
       const v = t.value === 'SUGERIDO' ? x.nuevo : t.value === 'MENOR' ? n2(x.actual + x.menor) : (t.value === 'ESPERAR' || t.value === 'NO_AUMENTAR') ? x.actual : x.fin;
       patch.monto_final = v;
-    } else if (f === 'monto_final') { const v = num(t.value); if (v == null) { redraw(); return; } patch.monto_final = n2(v); patch.decision = 'OTRO'; }
+    } else if (f === 'monto_final' || f === 'aumento') { const v = num(t.value); if (v == null) { redraw(); return; } patch.monto_final = f === 'aumento' ? n2(x.actual + v) : n2(v); patch.decision = Math.abs(patch.monto_final - x.pm) < 0.005 ? x.pd : 'AJUSTE'; }
     else { patch[f] = t.value; if (!x.hasSv) { patch.decision = x.dec; patch.monto_final = x.fin; } }
     if (await saveOne(id, patch)) redraw();
   });
   P.addEventListener('click', async e => {
     const b = e.target.closest('button');
-    if (!b) { const tg = e.target.closest('[data-tg]'); if (tg) { const id = tg.dataset.tg; SIM.open.has(id) ? SIM.open.delete(id) : SIM.open.add(id); redraw(); } return; }
+    if (!b) { if (e.target.closest('input,select,textarea,label')) return; const tg = e.target.closest('[data-tg]'); if (tg) { const id = tg.dataset.tg; SIM.open.has(id) ? SIM.open.delete(id) : SIM.open.add(id); redraw(); } return; }
     if (b.dataset.fl) { SIM.filtro = b.dataset.fl; redraw(); return; }
     const s = b.dataset.s;
     if (s === 'close') { M.classList.add('hidden'); return; }
@@ -12555,7 +12584,7 @@ try {
       'INICIO': x.l.first ? fdate(x.l.first.desde) : '', 'PAGO INICIAL': x.l.first ? n2(x.l.first.monto) : '', 'PAGO ACTUAL': x.actual, 'SUBIÓ EN TOTAL': x.totalSub, 'N° DE AUMENTOS': x.l.inc.length,
       'PROMEDIO POR AUMENTO': x.prom, 'MENOR AUMENTO': x.menor, 'MAYOR AUMENTO': x.mayor, 'SUELE SUBIR CADA (AÑOS)': Math.round(x.intervalo * 10) / 10, 'ÚLTIMO AUMENTO': x.l.lastInc ? fdate(x.l.lastInc.desde) : '',
       '¿LE TOCA?': TOCA[x.toca].t, 'DESDE CUÁNDO': x.proxima ? fdate(x.proxima) : '', 'AUMENTO ESTIMADO': x.sug, 'NUEVO PAGO ESTIMADO': x.nuevo,
-      'SUGERENCIA': DEC[x.pd], 'DECISIÓN': DEC[x.dec] || x.dec, 'PAGO FINAL': n2(x.fin), 'INCREMENTO MENSUAL': n2(x.fin - x.actual), 'INCREMENTO ANUAL': n2((x.fin - x.actual) * 12),
+      'SUGERENCIA': DEC[x.pd], 'DECISIÓN': DEC[x.dec] || x.dec, '¿AJUSTADO POR ANDREA?': x.aj ? 'SÍ' : '', 'AUMENTO FINAL': x.aum, 'PAGO FINAL': n2(x.fin), 'INCREMENTO MENSUAL': n2(x.fin - x.actual), 'INCREMENTO ANUAL': n2((x.fin - x.actual) * 12),
       'LECTURA': x.lectura, 'COMENTARIO': x.com, 'APROBACIÓN': x.apr
     }));
   }
@@ -12578,37 +12607,68 @@ try {
     const V = vis(cur()); if (!V.length) { toast('No hay puntos con ese filtro'); return; }
     const w = window.open('', '_blank'); if (!w) { toast('Permite las ventanas emergentes para imprimir'); return; }
     const dS = V.reduce((a, x) => a + (x.toca === 'SIN' ? 0 : x.sug), 0), dF = V.reduce((a, x) => a + (x.fin - x.actual), 0);
-    const ya = V.filter(x => x.toca === 'YA'), sol = V.filter(x => x.r.solicitud), noT = V.filter(x => x.toca === 'NO' || x.toca === 'PRONTO');
+    const ya = V.filter(x => x.toca === 'YA'), sol = V.filter(x => x.r.solicitud), noT = V.filter(x => x.toca === 'NO' || x.toca === 'PRONTO'), aj = V.filter(x => x.aj), com = V.filter(x => x.com);
     const reu = V.filter(x => x.dec === 'REUNION' || (x.niv >= 3 && x.r.solicitud));
-    const resumen = `<table class="t"><tr><th>Punto</th><th>Tec.</th><th class="n">Paga hoy</th><th>Cómo ha subido</th><th>¿Le toca?</th><th class="n">Aumento estimado</th><th class="n">Nuevo pago</th><th>Decisión</th></tr>${V.map(x => `<tr><td><b>${esc(x.r.punto)}</b>${x.r.solicitud ? `<br><small>⚑ ${esc(x.r.solicitud)}</small>` : ''}</td><td class="c">${x.niv}</td><td class="n">${s0(x.actual)}</td><td><small>${x.sinHist ? 'Sin aumentos registrados' : `+${s0(x.totalSub)} en ${x.l.inc.length} aumento${x.l.inc.length > 1 ? 's' : ''} desde ${x.l.first.desde.slice(0, 4)} · prom. ${s0(x.prom)}`}</small></td><td><small>${TOCA[x.toca].t}${x.toca !== 'YA' && x.proxima ? ' (' + fmes(x.proxima) + ')' : ''}</small></td><td class="n"><b>+${s0(x.sug)}</b></td><td class="n">${s0(x.nuevo)}</td><td><small>${esc(DEC[x.dec])}${Math.abs(x.fin - x.nuevo) > 0.005 ? ' · ' + s0(x.fin) : ''}${x.apr !== 'PENDIENTE' ? ' · ' + x.apr.toLowerCase() : ''}</small></td></tr>`).join('')}</table>`;
-    const fichas = V.map(x => `<section class="f"><div class="fh"><h3>${esc(x.r.punto)}</h3><span style="border-color:${TOCA[x.toca].c};color:${TOCA[x.toca].c === '#94a3b8' ? '#555' : '#111'}">${TOCA[x.toca].t}</span></div>
-      <p class="mm">${x.r._zona ? esc(x.r._zona) + ' · ' : ''}${x.niv} tecnología${x.niv > 1 ? 's' : ''} · paga ${soles(x.actual)}${x.r.solicitud ? ' · Pedido: ' + esc(x.r.solicitud) : ''}</p>
+    const PC = { YA: ['#dcfce7', '#166534'], PRONTO: ['#fef3c7', '#92400e'], NO: ['#e0f2fe', '#075985'], SIN: ['#f1f5f9', '#475569'] };
+    const pill = x => `<span class="pill" style="background:${PC[x.toca][0]};color:${PC[x.toca][1]}">${TOCA[x.toca].t}${x.toca !== 'YA' && x.proxima ? ' · ' + fmes(x.proxima) : ''}</span>`;
+    const flag = x => x.r.solicitud ? `<span class="flag">⚑ ${esc(x.r.solicitud)}</span>` : '';
+    const ajp = '<span class="ajp">✎ Ajustado</span>';
+    const aumCell = x => x.aj ? `<span class="tach">+${s0(x.sug)}</span><br><b class="vio">${x.aum >= 0 ? '+' : '−'}${s0(Math.abs(x.aum))}</b>` : `<b>+${s0(x.sug)}</b>`;
+    const resumen = `<table class="t"><thead><tr><th>Punto</th><th class="c">Tec.</th><th class="n">Paga hoy</th><th>Cómo ha subido</th><th>¿Le toca?</th><th class="n">Aumento</th><th class="n">Nuevo pago</th><th>Decisión</th></tr></thead><tbody>${V.map(x => `<tr class="${x.aj ? 'rowaj' : ''}"><td><b>${esc(x.r.punto)}</b>${x.aj ? ' ' + ajp : ''}${x.r.solicitud ? '<br>' + flag(x) : ''}</td><td class="c"><span class="tec">${x.niv}</span></td><td class="n">${s0(x.actual)}</td><td><small>${x.sinHist ? 'Sin aumentos registrados' : `+${s0(x.totalSub)} en ${x.l.inc.length} aumento${x.l.inc.length > 1 ? 's' : ''} desde ${x.l.first.desde.slice(0, 4)} · prom. ${s0(x.prom)}`}</small></td><td>${pill(x)}</td><td class="n">${aumCell(x)}</td><td class="n">${s0(x.aj ? x.fin : x.nuevo)}</td><td><small>${esc(DEC[x.dec])}${x.apr !== 'PENDIENTE' ? ' · <b>' + x.apr.toLowerCase() + '</b>' : ''}</small>${x.com ? `<div class="mcom">💬 ${esc(x.com)}</div>` : ''}</td></tr>`).join('')}</tbody></table>`;
+    const fichas = V.map(x => `<section class="f ${x.aj ? 'faj' : ''}" style="--sc:${PC[x.toca][1]}"><div class="fh"><div><h3>${esc(x.r.punto)} ${x.aj ? ajp : ''}</h3><p class="mm">${x.r._zona ? esc(x.r._zona) + ' · ' : ''}<span class="tec">${x.niv}</span> tecnología${x.niv > 1 ? 's' : ''} · paga ${soles(x.actual)}</p>${flag(x)}</div>
+      <div class="fbig">${x.aj ? `<small>Aumento ajustado</small><b class="vio">${x.aum >= 0 ? '+' : '−'} S/ ${s0(Math.abs(x.aum))}</b><small>estimado <span class="tach">+${s0(x.sug)}</span> · nuevo pago ${soles(x.fin)}</small>` : `<small>Aumento estimado</small><b>+ S/ ${s0(x.sug)}</b><small>nuevo pago ${soles(x.nuevo)}</small>`}<div style="margin-top:4px">${pill(x)}</div></div></div>
+      ${x.com ? `<div class="com"><b>Comentario de la evaluadora</b>${esc(x.com)}</div>` : ''}
       <div class="fg"><div>${grafico(x, 330, 120, true)}<p class="tl">${x.l.H.map((h, i, H) => `${fmes(h.desde)}: ${s0(h.monto)}${i && Math.abs(h.monto - H[i - 1].monto) >= 0.01 ? ` (${h.monto > H[i - 1].monto ? '+' : '−'}${s0(Math.abs(h.monto - H[i - 1].monto))})` : ''}${h.dudoso ? ' ⚠' : ''}`).join(' · ')}</p></div>
-      <div><p><b>1. Incrementos que ya tuvo.</b> ${esc(x.texInc)}</p><p><b>2. Tiempo.</b> ${esc(x.texTiempo)}</p><p><b>3. Tecnologías.</b> ${esc(x.texTec)}</p><p class="le">${esc(x.lectura)}${x.notaSol ? ' ' + esc(x.notaSol) : ''}</p>
-      <p class="res">Aumento estimado: <b>+ ${soles(x.sug)}</b> → nuevo pago <b>${soles(x.nuevo)}</b>${x.toca !== 'YA' && x.proxima ? ` · desde ${fmes(x.proxima)}` : ''}. Decisión: <b>${esc(DEC[x.dec])}</b>${Math.abs(x.fin - x.actual) > 0.005 ? ` (${soles(x.fin)})` : ''}.${x.com ? ' Comentario: ' + esc(x.com) : ''}</p></div></div></section>`).join('');
+      <div><p><i class="nb">1</i><b>Incrementos que ya tuvo.</b> ${esc(x.texInc)}</p><p><i class="nb">2</i><b>Tiempo.</b> ${esc(x.texTiempo)}</p><p><i class="nb">3</i><b>Tecnologías.</b> ${esc(x.texTec)}</p><p class="le">${esc(x.lectura)}${x.notaSol ? ' ' + esc(x.notaSol) : ''}</p>
+      <p class="res">Decisión: <b>${esc(DEC[x.dec])}</b>${Math.abs(x.fin - x.actual) > 0.005 ? ` → <b>${soles(x.fin)}</b>` : ''}${x.aj ? ` <span class="vio">(la estimación era +${s0(x.sug)}; se ajustó a ${x.aum >= 0 ? '+' : '−'}${s0(Math.abs(x.aum))})</span>` : ''} · Aprobación: <b>${esc(x.apr.charAt(0) + x.apr.slice(1).toLowerCase())}</b></p></div></div></section>`).join('');
     w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Evaluación de incrementos ${hoy()}</title><style>
-      body{font:11.5px/1.5 Arial,Helvetica,sans-serif;color:#1f2937;margin:26px 30px}h1{font-size:20px;margin:0;color:#0f172a}h2{font-size:14px;margin:20px 0 6px;color:#0f172a;border-bottom:2px solid #0f172a;padding-bottom:3px}
-      .sub{color:#555;margin:2px 0 10px}.aviso{border:1px solid #f59e0b;background:#fffbeb;padding:9px 12px;margin:10px 0 4px}.k{display:flex;gap:10px;margin:8px 0}.k div{flex:1;border:1px solid #ddd;padding:8px 10px}.k b{display:block;font-size:17px;color:#0f172a}
-      .cr{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.cr div{border:1px solid #ddd;padding:8px 10px}.cr b{display:block;margin-bottom:3px}
-      table.t{border-collapse:collapse;width:100%}.t th,.t td{border:1px solid #ccc;padding:5px 6px;vertical-align:top;text-align:left}.t th{background:#f1f5f9;font-size:10.5px}.t td.n,.t th.n{text-align:right}.t td.c{text-align:center}small{color:#555}
-      .f{border:1px solid #ddd;padding:10px 12px;margin:10px 0;page-break-inside:avoid}.fh{display:flex;justify-content:space-between;align-items:center}.fh h3{margin:0;font-size:14px}.fh span{border:1.5px solid;border-radius:99px;padding:1px 9px;font-size:10.5px;font-weight:700}
-      .mm{color:#555;margin:2px 0 6px}.fg{display:grid;grid-template-columns:330px 1fr;gap:14px}.fg p{margin:0 0 5px}.tl{font-size:10px;color:#555}.le{background:#fef9c3;padding:5px 8px}.res{border-top:1px solid #ddd;padding-top:5px}
-      ul{margin:4px 0 0 18px;padding:0}li{margin:3px 0}.firma{display:grid;grid-template-columns:repeat(3,1fr);gap:30px;margin-top:46px;text-align:center;font-size:10.5px}.firma div{border-top:1px solid #333;padding-top:4px}
-      @page{size:A4;margin:12mm}@media print{.f{break-inside:avoid}}</style></head><body>
-      <h1>Evaluación de incrementos de alquiler de puntos</h1><p class="sub">HUNTER CORE · Directorio de antenas · ${fdate(hoy())} · ${V.length} punto(s) evaluado(s)</p>
-      <div class="aviso"><b>Documento de evaluación.</b> Las cifras son una estimación referencial hecha con el historial de pagos de cada propietario. No constituyen una decisión ni un compromiso con los propietarios: la decisión final se tomará en reunión con el equipo de rastreo y las jefaturas.</div>
-      <h2>1. Objetivo</h2><p>Estimar cuánto podría subir el alquiler de cada punto en su siguiente aumento, respetando la forma en que cada propietario ha negociado hasta hoy, para responder a los pedidos de aumento con un criterio uniforme y evitar aumentos mayores a los que el propio historial justifica.</p>
-      <h2>2. Criterios de evaluación</h2><div class="cr"><div><b>1. Incrementos que ya tuvo</b>Cuánto subió desde que empezó y de cuánto fue cada aumento. El siguiente se calcula con su promedio por aumento y nunca pasa del mayor aumento que ya aceptó.</div><div><b>2. Tiempo</b>Cada cuánto suele subir (lo más frecuente entre sus aumentos). Si ya pasó ese tiempo desde su último aumento, le toca; si no, se indica desde cuándo.</div><div><b>3. Tecnologías</b>1 tecnología: un poco menos que su promedio. 2: su promedio. 3 o 4: un poco más que su promedio, por ser un punto más importante.</div></div>
-      <h2>3. Resumen</h2><div class="k"><div><b>${V.length}</b>puntos evaluados</div><div><b>${ya.length}</b>ya les toca aumento</div><div><b>${soles(dS)}</b>más al mes si se aplica cada aumento estimado</div><div><b>${soles(dF)}</b>más al mes con las decisiones registradas (${soles(dF * 12)} al año)</div></div>${resumen}
-      <h2>4. Detalle por punto</h2><p class="sub">La línea azul es el pago mensual real; la línea verde punteada es el siguiente aumento estimado.</p>${fichas}
-      <h2>5. Conclusiones</h2><ul>
+      *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      body{font:11.5px/1.5 Arial,Helvetica,sans-serif;color:#1f2937;margin:0}
+      .wrap{padding:0 30px 26px}
+      .band{background:linear-gradient(120deg,#0f172a 0%,#1e3a8a 70%,#0e7490 100%);color:#fff;padding:20px 30px 16px;margin-bottom:14px}
+      .band h1{font-size:21px;margin:0;letter-spacing:.01em}.band p{margin:3px 0 0;color:#bfdbfe;font-size:11.5px}.band .tag{display:inline-block;margin-top:8px;background:#facc15;color:#422006;font-weight:800;font-size:10.5px;padding:2px 10px;border-radius:99px;letter-spacing:.04em}
+      h2{font-size:14px;margin:20px 0 8px;color:#1e3a8a;display:flex;align-items:center;gap:8px}h2 i{font-style:normal;background:#1e3a8a;color:#fff;width:22px;height:22px;border-radius:50%;display:inline-grid;place-items:center;font-size:11px}h2:after{content:"";flex:1;height:2px;background:linear-gradient(90deg,#93c5fd,transparent)}
+      .sub{color:#64748b;margin:2px 0 8px}
+      .aviso{border-left:5px solid #f59e0b;background:#fffbeb;padding:9px 12px}
+      .k{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:8px 0 10px}.k div{border:1px solid #e2e8f0;border-top:4px solid var(--c);padding:8px 10px;background:#fff}.k b{display:block;font-size:17px;color:var(--c)}
+      .cr{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.cr div{border:1px solid #dbeafe;background:#f8fbff;padding:9px 11px;border-radius:6px}.cr b{display:block;margin-bottom:3px;color:#1e3a8a}
+      .ley{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:10.5px;color:#475569;margin:6px 0 8px}
+      table.t{border-collapse:collapse;width:100%}.t th{background:#1e3a8a;color:#fff;font-size:10.5px;padding:6px;text-align:left}.t td{border-bottom:1px solid #e2e8f0;padding:6px;vertical-align:top}.t tbody tr:nth-child(even){background:#f8fafc}.t tr.rowaj{background:#faf5ff !important}.t tr.rowaj td:first-child{box-shadow:inset 4px 0 0 #9333ea}
+      .t .n{text-align:right}.t .c{text-align:center}small{color:#64748b}
+      .pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:10px;font-weight:700;white-space:nowrap}
+      .flag{display:inline-block;margin-top:2px;background:#fee2e2;color:#b91c1c;border:1px solid #fecaca;padding:0 7px;border-radius:4px;font-size:10px;font-weight:700}
+      .ajp{display:inline-block;background:#9333ea;color:#fff;padding:0 7px;border-radius:99px;font-size:9.5px;font-weight:700;vertical-align:middle}
+      .vio{color:#7e22ce}.tach{text-decoration:line-through;color:#94a3b8}
+      .tec{display:inline-grid;place-items:center;width:17px;height:17px;border-radius:50%;background:#e0e7ff;color:#3730a3;font-weight:800;font-size:10px}
+      .mcom{margin-top:4px;background:#fef9c3;border-left:3px solid #eab308;padding:3px 6px;font-size:10px;color:#713f12}
+      .f{border:1px solid #e2e8f0;border-left:5px solid var(--sc);border-radius:6px;padding:11px 13px;margin:10px 0;page-break-inside:avoid}.f.faj{border-left-color:#9333ea;background:#fdfaff}
+      .fh{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.fh h3{margin:0;font-size:15px;color:#0f172a}.mm{color:#64748b;margin:2px 0 3px}
+      .fbig{text-align:right;min-width:170px}.fbig small{display:block}.fbig b{display:block;font-size:20px;color:#15803d;line-height:1.15}.fbig b.vio{color:#7e22ce}
+      .com{margin:8px 0 6px;background:#fef9c3;border:1px solid #fde047;border-left:5px solid #eab308;padding:8px 11px;font-size:12px;color:#422006}.com b{display:block;font-size:9.5px;letter-spacing:.07em;text-transform:uppercase;color:#a16207;margin-bottom:2px}
+      .fg{display:grid;grid-template-columns:330px 1fr;gap:14px;margin-top:6px}.fg p{margin:0 0 5px}.tl{font-size:10px;color:#64748b}
+      .nb{font-style:normal;display:inline-grid;place-items:center;width:15px;height:15px;border-radius:50%;background:#1e3a8a;color:#fff;font-size:9px;margin-right:5px;vertical-align:1px}
+      .le{background:#eff6ff;border-left:3px solid #3b82f6;padding:5px 8px;color:#1e3a8a}.res{border-top:1px dashed #cbd5e1;padding-top:5px}
+      ul{margin:4px 0 0 18px;padding:0}li{margin:4px 0}
+      .next{background:linear-gradient(120deg,#eff6ff,#ecfeff);border:1px solid #bfdbfe;border-left:6px solid #1e3a8a;padding:11px 14px;border-radius:6px}
+      .firma{display:grid;grid-template-columns:repeat(3,1fr);gap:30px;margin-top:46px;text-align:center;font-size:10.5px}.firma div{border-top:1px solid #334155;padding-top:4px}
+      @page{size:A4;margin:10mm}</style></head><body>
+      <div class="band"><h1>Evaluación de incrementos de alquiler de puntos</h1><p>HUNTER CORE · Directorio de antenas · ${fdate(hoy())} · ${V.length} punto(s) evaluado(s) · orden: ${ORDT[SIM.orden] || ORDT.n}</p><span class="tag">DOCUMENTO DE EVALUACIÓN · NO ES DECISIÓN FINAL</span></div><div class="wrap">
+      <div class="aviso"><b>Importante.</b> Las cifras son una estimación referencial hecha con el historial de pagos de cada propietario. No constituyen una decisión ni un compromiso con los propietarios: la decisión final se tomará en reunión con el equipo de rastreo y las jefaturas.</div>
+      <h2><i>1</i>Objetivo</h2><p>Estimar cuánto podría subir el alquiler de cada punto en su siguiente aumento, respetando la forma en que cada propietario ha negociado hasta hoy, para responder a los pedidos de aumento con un criterio uniforme y evitar aumentos mayores a los que el propio historial justifica.</p>
+      <h2><i>2</i>Criterios de evaluación</h2><div class="cr"><div><b>① Incrementos que ya tuvo</b>Cuánto subió desde que empezó y de cuánto fue cada aumento. El siguiente se calcula con su promedio por aumento y nunca pasa del mayor aumento que ya aceptó.</div><div><b>② Tiempo</b>Cada cuánto suele subir (lo más frecuente entre sus aumentos). Si ya pasó ese tiempo desde su último aumento, le toca; si no, se indica desde cuándo.</div><div><b>③ Tecnologías</b>1 tecnología: un poco menos que su promedio. 2: su promedio. 3 o 4: un poco más que su promedio, por ser un punto más importante.</div></div>
+      <h2><i>3</i>Resumen</h2><div class="k"><div style="--c:#1e3a8a"><b>${V.length}</b>puntos evaluados</div><div style="--c:#15803d"><b>${ya.length}</b>ya les toca aumento</div><div style="--c:#b91c1c"><b>${sol.length}</b>propietarios con pedido</div><div style="--c:#0e7490"><b>${soles(dS)}</b>más al mes según la estimación</div><div style="--c:#7e22ce"><b>${soles(dF)}</b>más al mes con las decisiones (${soles(dF * 12)} al año)</div></div>
+      <div class="ley"><b>Cómo leer:</b> ${pill({ toca: 'YA' })} ${pill({ toca: 'PRONTO' })} ${pill({ toca: 'NO' })} <span class="flag">⚑ Pedido del propietario</span> ${ajp} <span>= monto distinto a la estimación</span> <span class="mcom" style="margin:0">💬 comentario</span></div>${resumen}
+      <h2><i>4</i>Detalle por punto</h2><p class="sub">Línea azul: pago mensual real. Línea verde punteada: siguiente aumento estimado (morada si se ajustó). Borde del recuadro: color del estado; morado = ajustado por la evaluadora.</p>${fichas}
+      <h2><i>5</i>Conclusiones</h2><ul>
         <li>Los aumentos estimados siguen la línea de cada propietario: ninguno supera el mayor aumento que ese propietario ya tuvo.${V.some(x => x.sinHist) ? ' Los puntos sin historial usan una referencia general y deben confirmarse.' : ''}</li>
-        ${ya.length ? `<li>${ya.length} punto(s) ya cumplieron su tiempo habitual entre aumentos: ${ya.map(x => esc(x.r.punto)).join(', ')}.</li>` : ''}
-        ${noT.length ? `<li>${noT.length} punto(s) aún no cumplen su tiempo habitual; se sugiere esperar a la fecha indicada o, si insisten, ofrecer su menor aumento: ${noT.map(x => esc(x.r.punto) + ' (' + fmes(x.proxima) + ')').join(', ')}.</li>` : ''}
-        ${sol.length ? `<li>${sol.length} propietario(s) han pedido aumento o algún cambio: ${sol.map(x => esc(x.r.punto)).join(', ')}.</li>` : ''}
+        ${ya.length ? `<li><b style="color:#15803d">${ya.length} punto(s) ya cumplieron</b> su tiempo habitual entre aumentos: ${ya.map(x => esc(x.r.punto)).join(', ')}.</li>` : ''}
+        ${noT.length ? `<li><b style="color:#075985">${noT.length} punto(s) aún no cumplen</b> su tiempo habitual; se sugiere esperar a la fecha indicada o, si insisten, ofrecer su menor aumento: ${noT.map(x => esc(x.r.punto) + ' (' + fmes(x.proxima) + ')').join(', ')}.</li>` : ''}
+        ${sol.length ? `<li><b style="color:#b91c1c">${sol.length} propietario(s) han pedido</b> aumento o algún cambio: ${sol.map(x => esc(x.r.punto)).join(', ')}.</li>` : ''}
+        ${aj.length ? `<li><b style="color:#7e22ce">${aj.length} punto(s) con un monto distinto a la estimación</b>, a criterio de la evaluadora: ${aj.map(x => `${esc(x.r.punto)} (estimado +${s0(x.sug)} → ${x.aum >= 0 ? '+' : '−'}${s0(Math.abs(x.aum))})`).join(', ')}.</li>` : ''}
         <li>Los pedidos por luz conviene tratarlos como pago por consumo real (medidor y recibos), y los de techado como pago único, no como aumento mensual.</li></ul>
-      <h2>6. Siguiente paso sugerido</h2><p>Se sugiere <b>una reunión con el equipo de rastreo y las jefaturas</b> para revisar el tema estratégico antes de responder a los propietarios: qué puntos son difíciles de reemplazar por cobertura, robos y recuperos en la zona, o falta de otra antena cerca, y si en esos casos se justifica aceptar un monto distinto al estimado.${reu.length ? ` Puntos a priorizar en la reunión: ${reu.map(x => esc(x.r.punto)).join(', ')}.` : ''}</p>
-      <div class="firma"><div>Elaborado por</div><div>Equipo de rastreo</div><div>Jefatura</div></div>
+      ${com.length ? `<h2><i>6</i>Comentarios de la evaluadora</h2>${com.map(x => `<div class="com"><b>${esc(x.r.punto)}${x.aj ? ' · ajustado' : ''}</b>${esc(x.com)}</div>`).join('')}` : ''}
+      <h2><i>${com.length ? 7 : 6}</i>Siguiente paso sugerido</h2><div class="next">Se sugiere <b>una reunión con el equipo de rastreo y las jefaturas</b> para revisar el tema estratégico antes de responder a los propietarios: qué puntos son difíciles de reemplazar por cobertura, robos y recuperos en la zona, o falta de otra antena cerca, y si en esos casos se justifica aceptar un monto distinto al estimado.${reu.length || aj.length ? ` <br><b>Puntos a priorizar:</b> ${[...new Set([...reu, ...aj].map(x => x.r.punto))].map(esc).join(', ')}.` : ''}</div>
+      <div class="firma"><div>Elaborado por</div><div>Equipo de rastreo</div><div>Jefatura</div></div></div>
       <script>setTimeout(()=>print(),400)<\/script></body></html>`);
     w.document.close();
   }
